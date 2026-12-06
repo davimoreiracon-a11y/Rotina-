@@ -1,0 +1,143 @@
+import { useMemo } from 'react';
+import { useApp } from '../state/AppState';
+import { useNav } from '../state/nav';
+import { ScreenFrame, datasetIsEmpty } from './common';
+import { MetricRow, Section } from '../ui/primitives';
+import { RecoveryGauge, Sparkline } from '../ui/visuals';
+import { RECOVERY_BAND_LABEL } from '../intelligence/recovery';
+import type { Baseline } from '../intelligence/baseline';
+import { sleepDuration } from '../metrics/sleep';
+import { flagHeartRate } from '../metrics/heartRate';
+import { dayKey } from '../metrics/time';
+import { ACTIVITY_LABEL } from '../domain/types';
+import { fmtClock, fmtDuration, fmtInt } from '../lib/format';
+import { round } from '../metrics/stats';
+
+/** Texto curto comparando um valor com a linha de base pessoal. */
+export function vsBaseline(value: number, b: Baseline, fmt: (v: number) => string = (v) => `${round(v)} ${b.unit}`) {
+  if (b.status !== 'established' || b.center === null || b.spread === null) return `Linha de base em construção · ${b.nDays}/${b.requiredDays} dias`;
+  const d = value - b.center;
+  if (Math.abs(d) <= b.spread / 2) return 'Dentro da sua faixa habitual';
+  return `${fmt(Math.abs(d))} ${d > 0 ? 'acima' : 'abaixo'} da sua linha de base`;
+}
+
+export default function TodayScreen() {
+  const { data } = useApp();
+  const { go } = useNav();
+  return (
+    <ScreenFrame title="Hoje" isEmpty={datasetIsEmpty}>
+      {(a) => {
+        const rec = a.recovery;
+        const hrToday = a.hr.find((d) => d.day === a.today);
+        const hrvToday = a.hrv.find((d) => d.day === a.today);
+        const night = a.nights.find((n) => n.day === a.today);
+        const stepsToday = a.steps.find((s) => s.day === a.today);
+        const actsToday = a.activities.filter((x) => x.day === a.today);
+        const top = a.insights.filter((i) => i.kind === 'observation').slice(0, 2);
+        return (
+          <>
+            <div className="px-5 pt-2">
+              <RecoveryGauge
+                score={rec.status === 'scored' ? rec.score : null}
+                caption={rec.status === 'scored' ? RECOVERY_BAND_LABEL[rec.band] : 'Dados insuficientes'}
+              />
+              <div className="mx-auto mt-1 max-w-[34ch] text-center">
+                <p className="text-[12px] text-mist-500">Recuperação · índice experimental do Pulse AI, não é uma medida clínica.</p>
+                {rec.status === 'insufficient_data' && <p className="mt-2 text-[13px] text-mist-400">{rec.missing[0]}</p>}
+                <button onClick={() => go('inteligencia')} className="tap mt-3 text-[13px] font-medium text-pulse-400">
+                  {rec.status === 'scored' ? 'Como este número foi calculado' : 'O que falta para calcular'}
+                </button>
+              </div>
+            </div>
+
+            <Section label="Sinais de hoje">
+              <MetricRow
+                label="FC de repouso"
+                value={hrToday?.resting?.bpm ?? '—'}
+                unit={hrToday?.resting ? 'bpm' : undefined}
+                tone={hrToday?.resting ? 'neutral' : 'muted'}
+                quality={hrToday?.quality.level}
+                context={hrToday?.resting ? `${hrToday.resting.estimated ? 'Estimada · ' : ''}${vsBaseline(hrToday.resting.bpm, a.baselines.resting_hr)}` : 'Sem leituras suficientes hoje'}
+                onClick={() => go('saude')}
+              />
+              <MetricRow
+                label="HRV"
+                value={hrvToday?.ms ?? '—'}
+                unit={hrvToday?.ms ? 'ms' : undefined}
+                tone={hrvToday?.ms ? 'neutral' : 'muted'}
+                quality={hrvToday?.quality.level}
+                context={hrvToday?.ms ? vsBaseline(hrvToday.ms, a.baselines.hrv) : 'Sem leituras de HRV hoje'}
+                onClick={() => go('saude')}
+              />
+              <MetricRow
+                label="Sono"
+                value={night ? fmtDuration(sleepDuration(night)) : '—'}
+                tone={night ? 'neutral' : 'muted'}
+                context={night ? `${fmtClock(night.onsetMin)} – ${fmtClock(night.wakeMin)} · ${vsBaseline(sleepDuration(night), a.baselines.sleep_duration, fmtDuration)}` : 'Nenhuma noite registrada'}
+                onClick={() => go('sono')}
+              />
+              <MetricRow
+                label="Passos"
+                value={stepsToday ? fmtInt(stepsToday.steps) : '—'}
+                tone={stepsToday ? 'neutral' : 'muted'}
+                context={stepsToday ? 'Acumulado desde a meia-noite' : 'Sem contagem de passos hoje'}
+                onClick={() => go('atividade')}
+              />
+              <MetricRow
+                label="Atividade"
+                value={actsToday.length ? fmtDuration(actsToday.reduce((s, x) => s + x.durationMin, 0)) : '—'}
+                tone={actsToday.length ? 'neutral' : 'muted'}
+                context={actsToday.length ? actsToday.map((x) => ACTIVITY_LABEL[x.type]).join(' · ') : 'Nenhuma atividade registrada hoje'}
+                onClick={() => go('atividade')}
+              />
+            </Section>
+
+            <HeartToday today={a.today} tz={a.tz} samples={data.dataset.heartRate} summary={hrToday} />
+
+            {top.length > 0 && (
+              <Section label="Observações">
+                <div className="space-y-4">
+                  {top.map((i) => (
+                    <button key={i.id} onClick={() => go('inteligencia')} className="tap block w-full text-left">
+                      <p className="text-[15px] leading-relaxed text-mist-100">{i.text}</p>
+                      <p className="mt-1 text-[12px] text-mist-500">{i.evidence.map((e) => `${e.label}: ${e.value}`).join(' · ')}</p>
+                    </button>
+                  ))}
+                </div>
+              </Section>
+            )}
+          </>
+        );
+      }}
+    </ScreenFrame>
+  );
+}
+
+function HeartToday({ today, tz, samples, summary }: { today: string; tz: string; samples: ReturnType<typeof useApp>['data']['dataset']['heartRate']; summary?: { mean: number | null; min: number | null; max: number | null; n: number; discarded: number } }) {
+  const points = useMemo(() => {
+    const todays = samples.filter((m) => dayKey(m.measuredAt, tz) === today);
+    const bad = new Set(flagHeartRate(todays).map((f) => f.id));
+    return todays
+      .filter((m) => !bad.has(m.id))
+      .map((m) => ({ t: Date.parse(m.measuredAt), v: m.bpm }))
+      .sort((x, y) => x.t - y.t);
+  }, [samples, today, tz]);
+  if (!summary || points.length < 2) return null;
+  return (
+    <Section label="Frequência cardíaca · hoje" aside={<span className="text-[12px] text-mist-500">{summary.n} leituras</span>}>
+      <Sparkline points={points} />
+      <div className="mt-3 grid grid-cols-3 text-[12px] text-mist-500">
+        <span>
+          Mín <span className="numeral text-mist-300">{summary.min}</span>
+        </span>
+        <span className="text-center">
+          Média <span className="numeral text-mist-300">{summary.mean}</span>
+        </span>
+        <span className="text-right">
+          Máx <span className="numeral text-mist-300">{summary.max}</span>
+        </span>
+      </div>
+      {summary.discarded > 0 && <p className="mt-2 text-[12px] text-mist-600">{summary.discarded} leitura(s) inconsistente(s) desconsiderada(s).</p>}
+    </Section>
+  );
+}

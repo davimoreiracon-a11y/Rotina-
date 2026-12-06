@@ -1,0 +1,104 @@
+# Integração H59 — o que foi confirmado, o que é desconhecido e os testes físicos
+
+> **Situação:** nenhuma linha deste documento foi verificada em uma pulseira física pelo Pulse AI.
+> A pulseira do usuário ainda precisa ser identificada (modelo, hardware, firmware) antes de
+> qualquer dado dela ser tratado como confiável.
+
+## 1. Fonte investigada: OpenH59
+
+| Item | Resultado |
+|---|---|
+| Repositório | `github.com/LudovicoPiccolo/OpenH59` (commit `95a879f`, examinado em 06/12/2026) |
+| Linguagens | Python (`bleak`) para BLE, PHP + MySQL para painel |
+| Plataforma testada pelo autor | **somente macOS** (CoreBluetooth) |
+| Unidade testada pelo autor | **uma**: hardware `H59_V2.0`, firmware `H59_2.00.14_...`, chip Nordic nRF52832, app oficial QWatch Pro (`com.qcwireless.qcwatch`) |
+| Método | engenharia reversa: leitura direta + captura HCI (snoop log) do app oficial no Android, comparação byte a byte com o app |
+| **Licença** | **Nenhuma.** A API do GitHub retorna `license: null` e não há arquivo LICENSE. Sem licença, o código é "todos os direitos reservados". |
+
+**Consequência da licença:** o Pulse AI **não copia código** do OpenH59. O módulo
+`helper/pulse_helper/protocol.py` é uma implementação independente, escrita a partir dos
+**fatos de protocolo** descritos na documentação (UUIDs, formato de quadros, significado de bytes),
+com crédito à fonte. Se for necessário reaproveitar código, peça uma licença ao autor.
+
+## 2. O que o OpenH59 documenta (e o Pulse AI usa)
+
+### Canais BLE
+| Canal | UUIDs | Status |
+|---|---|---|
+| UART (Nordic UART) | serviço `6E40FFF0-B5A3-F393-E0A9-E50E24DCCA9E`; escrita `6E400002-…`; notificação `6E400003-…` | Documentado |
+| "bc" (canal rico) | escrita `de5bf72a-d711-4e47-af26-65e3012a5dc7`; notificação `de5bf729-…` | Documentado; **exige login com a conta do app oficial** |
+| Device Information (padrão Bluetooth SIG) | `2A24` modelo, `2A26` firmware, `2A27` hardware | Padrão do Bluetooth; **presença na H59 não confirmada** |
+
+### Formato
+- UART: quadro fixo de 16 bytes `[cmd][14 bytes][checksum]`, checksum = soma dos 15 primeiros bytes mod 256. Resposta com `cmd | 0x80` = erro/não suportado.
+- bc: `0xBC | tipo | tamanho u16 LE | CRC16-Modbus u16 LE | corpo`; notificações podem chegar fragmentadas.
+
+### Comandos usados pelo Pulse AI (somente leitura — lista fechada no código)
+| Dado | Comando | Formato da resposta | Status (segundo o OpenH59) |
+|---|---|---|---|
+| Bateria | UART 3 | byte1 = %, byte2 = carregando | Verificado pelo autor |
+| FC (histórico) | UART 21 + meia-noite local "ingênua" (u32 LE) | multipacote; 288 valores/dia, 1 a cada 5 min; 0 = sem leitura | Verificado pelo autor |
+| HRV (histórico) | UART 57 + índice do dia | multipacote; 1 valor/30 min, "em ms" | Verificado pelo autor; **método de cálculo não declarado** |
+| Passos (histórico) | UART 67 + `[dia, 0F, 00, 5F, 01]` | 1 pacote/15 min: data BCD, índice, calorias, passos, distância | Verificado pelo autor; **unidade das calorias não confirmada** |
+| SpO2 (histórico) | bc `0x2A` + dia | 24 pares (mín, máx) por hora | Verificado pelo autor |
+| Sono com estágios | bc `0x27` | blob com todas as noites; pares (estágio, minutos); 2=leve 3=profundo 4=REM 5=acordado | Verificado em 1 noite; **início antes da meia-noite em aberto** |
+
+### Deliberadamente NÃO usados
+| Comando | Motivo |
+|---|---|
+| UART 1 — ajustar hora | Escreve no dispositivo. A resposta traz o mapa de capacidades, mas exige alterar o relógio. |
+| UART 22 — configurar registro de FC 24/7 | Altera configuração. Pode ser necessário para haver histórico de FC → decisão do usuário após teste F3. |
+| UART 105/106 — medição em tempo real | Liga o sensor ativamente; fora do escopo de "ler histórico". |
+| UART 13 — sono (protocolo antigo) | Semântica dos bytes não decodificada pelo autor. |
+| UART 20 — pressão | Não responde; o histórico de pressão do app é provavelmente gerado no app. |
+| UART 55 — estresse | Documentado, mas o Pulse AI não possui métrica de estresse; não é lido. |
+
+O código recusa qualquer comando fora da lista (`protocol.READ_ONLY_COMMANDS`, teste
+`test_write_commands_are_refused`). Nada altera firmware nem calibração.
+
+## 3. O que permanece DESCONHECIDO
+
+1. Se a pulseira do usuário é a mesma variante (`H59_V2.0` / `H59_2.00.14`). Pulseiras vendidas como "H59" podem usar outro chip, firmware ou protocolo.
+2. Se o canal bc existe no firmware do usuário e se o login aceita a conta dele.
+3. Como o HRV é calculado (RMSSD? SDNN? janela?) — por isso é gravado como `vendor_unspecified` e nunca comparado com referências externas.
+4. Unidade das calorias; precisão da distância.
+5. Horário de início do sono quando se dorme antes da meia-noite (o Pulse AI assume o dia anterior e marca a sessão com qualidade "limitada").
+6. Se o relógio da pulseira segue horário de verão.
+7. Acesso a **dados brutos de sensor** (forma de onda PPG, intervalos RR, acelerômetro): **nenhuma evidência**. O Pulse AI **não afirma** ter acesso a eles; só recebe valores já processados pelo firmware.
+8. Comportamento do Bluetooth no **Windows** (o autor só testou macOS). O `bleak` suporta Windows 10/11 via WinRT, mas não foi testado com esta pulseira.
+
+## 4. Arquitetura implementada
+
+```
+ H59 ──BLE──▶ serviço auxiliar (helper/, Python + bleak; Windows/macOS/Linux)
+                 H59Adapter: discover → connect → inspect → read_history → to_ingest_batch
+                 │  HTTPS, chave pública anon + token do dispositivo (nunca service_role)
+                 ▼
+             Supabase: RPC public.ingest_device_batch (SECURITY DEFINER)
+                 valida token (hash SHA-256) · valida cada registro · ignora duplicados
+                 grava medições + registros brutos + synchronization_logs
+                 ▼
+             App web (PWA): lê via RLS; mostra dispositivo, estado e sincronizações
+```
+
+- O navegador **não** usa Web Bluetooth (indisponível no Safari/iOS).
+- **Registros brutos** (`device_raw_records`) guardam os bytes recebidos com o contexto da requisição — permitem reprocessar quando o protocolo for melhor entendido.
+- Desconexões, pacotes com checksum inválido, comandos sem resposta e respostas "não suportado" são registrados e enviados em `helper_errors`, aparecendo no log de sincronização.
+
+## 5. Testes físicos necessários (em ordem)
+
+Pré-requisitos: pulseira carregada, no pulso, **Bluetooth do celular desligado** (a pulseira aceita um único conectado), Python 3.11+, `pip install -r helper/requirements.txt`.
+
+| # | Teste | Comando | Critério de aprovação |
+|---|---|---|---|
+| F1 | Descoberta | `python -m pulse_helper scan` | Aparece um dispositivo com nome `H59…`. Anotar endereço e se anuncia o serviço UART. |
+| F2 | Identificação | `python -m pulse_helper inspect` | Lista contém `6e400002`/`6e400003`. Anotar modelo/firmware/hardware se o DIS existir. Se o serviço UART **não** existir: **parar** — protocolo diferente. |
+| F3 | Leitura seca | `python -m pulse_helper sync --days 1 --dry-run` | Bateria coerente com a do app oficial; FC com valores 40–120 em repouso; `ultimo_lote.json` sem erros de checksum. Se FC vier vazia, o registro automático de FC provavelmente está desligado (ativar pelo app oficial). |
+| F4 | Conferência com o app oficial | comparar `ultimo_lote.json` com o QWatch Pro | Para 3 horários: FC idêntica; passos do dia idênticos (±1 bloco); HRV idêntico. Divergência = não usar o dado. |
+| F5 | Canal bc (opcional) | `ENABLE_BC_CHANNEL=1`, `BAND_ACCOUNT=<usuário do app>` + `--dry-run` | Sono da última noite com mesmo total e estágios do app; SpO2 horária igual ao app. Testar uma noite com início **antes** da meia-noite. |
+| F6 | Envio | cadastrar H59 no app → token no `.env` → `sync --days 1` | Resposta `status: success`; dados visíveis no Pulse AI; reenvio retorna `duplicates` > 0 e `inserted` = 0. |
+| F7 | Desconexão | afastar a pulseira durante o `sync` | Erro registrado no log de sincronização; dados já recebidos não são perdidos nem duplicados no próximo envio. |
+| F8 | Windows | repetir F1–F3 no Windows 10/11 | Mesmo resultado do F3. |
+
+Registre os resultados (modelo, firmware, data, aprovado/reprovado) antes de mudar o status
+das capacidades em `src/devices/integration.ts`.

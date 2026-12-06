@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tabbar-h: 58px;
+}
+
+html, body, #root { height: 100%; background: #070808; }
+body {
+  @apply font-sans text-mist-100 antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+  font-feature-settings: 'tnum' 1, 'ss01' 1;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea { font-size: 16px; } /* evita zoom automático do Safari */
+
+@layer components {
+  .label { @apply text-[11px] font-medium uppercase tracking-label text-mist-500; }
+  .numeral { @apply font-display tabular-nums tracking-tight; font-feature-settings: 'tnum' 1; }
+  .hairline { @apply border-t border-white/[0.06]; }
+  .field { @apply w-full rounded-xl border border-white/[0.08] bg-ink-850 px-4 py-3 text-mist-100 placeholder:text-mist-600 outline-none transition focus:border-pulse-500/60; }
+  .btn-primary { @apply w-full rounded-xl bg-pulse-500 px-4 py-3.5 text-[15px] font-semibold text-ink-950 transition active:scale-[0.99] active:bg-pulse-600 disabled:opacity-40; }
+  .btn-ghost { @apply rounded-xl px-4 py-3 text-[15px] font-medium text-mist-300 transition active:bg-white/5; }
+  .tap { @apply transition active:opacity-60; }
+}
+
+.screen-enter { animation: screen-in 260ms cubic-bezier(.2,.7,.2,1) both; }
+@keyframes screen-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.fade-in { animation: fade 320ms ease-out both; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.sheet-in { animation: sheet 300ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
+.shimmer { background: linear-gradient(90deg, #111314 0%, #1a1d1e 50%, #111314 100%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-enter, .fade-in, .sheet-in, .shimmer { animation: none !important; }
+}
