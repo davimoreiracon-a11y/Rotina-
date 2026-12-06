@@ -1,0 +1,184 @@
+import { useEffect, useState } from 'react';
+import { useApp } from '../state/AppState';
+import { EmptyState, MetricRow, Section, Sheet } from '../ui/primitives';
+import type { Device, SyncLog } from '../domain/types';
+import { fmtDateTime } from '../lib/format';
+import { defaultTimezone } from '../metrics/time';
+import { ADAPTERS, CONFIRMATION_LABEL } from '../devices/integration';
+import { Disclosure } from '../ui/primitives';
+
+const SYNC_LABEL: Record<SyncLog['status'], string> = { running: 'Em andamento', success: 'Concluída', partial: 'Parcial', failed: 'Falhou' };
+
+export default function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { mode, session, data, repo, signOut, exitDemo, setProfile, refresh } = useApp();
+  const profile = data.profile;
+  const [name, setName] = useState('');
+  const [birthYear, setBirthYear] = useState('');
+  const [goal, setGoal] = useState('8');
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [devices, setDevices] = useState<Device[] | null>(null);
+  const [logs, setLogs] = useState<SyncLog[] | null>(null);
+  const [newToken, setNewToken] = useState<string | null>(null);
+  const [devErr, setDevErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !profile) return;
+    setName(profile.displayName ?? '');
+    setBirthYear(profile.birthYear ? String(profile.birthYear) : '');
+    setGoal(String(profile.preferences.sleepGoalMinutes / 60));
+    setMsg(null);
+    setNewToken(null);
+    if (repo) {
+      repo.listDevices().then(setDevices).catch(() => setDevices([]));
+      repo.listSyncLogs(10).then(setLogs).catch(() => setLogs([]));
+    }
+  }, [open, profile, repo]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!repo || !profile) return;
+    const y = birthYear ? Number(birthYear) : null;
+    const g = Number(goal.replace(',', '.'));
+    if (y !== null && !(Number.isInteger(y) && y >= 1900 && y <= new Date().getFullYear())) return setMsg('Ano de nascimento inválido.');
+    if (!(g >= 4 && g <= 12)) return setMsg('Meta de sono entre 4 e 12 horas.');
+    setSaving(true);
+    try {
+      const p = await repo.updateProfile({
+        displayName: name.trim() || null,
+        birthYear: y,
+        timezone: profile.timezone === 'UTC' ? defaultTimezone() : profile.timezone,
+        preferences: { ...profile.preferences, sleepGoalMinutes: Math.round(g * 60) },
+      });
+      setProfile(p);
+      setMsg('Salvo.');
+    } catch (e2) {
+      setMsg(e2 instanceof Error ? e2.message : 'Falha ao salvar.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function addH59() {
+    if (!repo) return;
+    setDevErr(null);
+    try {
+      const r = await repo.registerDevice({ adapter: 'h59', displayName: 'H59 Smart Band' });
+      setNewToken(r.token);
+      setDevices(await repo.listDevices());
+    } catch (e) {
+      setDevErr(e instanceof Error ? e.message : 'Falha ao cadastrar.');
+    }
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Perfil">
+      {mode === 'live' && session?.user.email && <p className="text-[13px] text-mist-500">{session.user.email}</p>}
+      {mode === 'demo' && <p className="text-[13px] text-amber-400">Modo demonstração · alterações não são salvas.</p>}
+
+      <form onSubmit={save} className="mt-4 space-y-3">
+        <label className="block">
+          <span className="label">Nome</span>
+          <input className="field mt-1.5" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="label">Ano de nascimento</span>
+            <input className="field mt-1.5" inputMode="numeric" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} placeholder="opcional" />
+          </label>
+          <label className="block">
+            <span className="label">Meta de sono (h)</span>
+            <input className="field mt-1.5" inputMode="decimal" value={goal} onChange={(e) => setGoal(e.target.value)} />
+          </label>
+        </div>
+        <p className="text-[11px] leading-relaxed text-mist-600">O ano de nascimento é usado apenas para estimar a FC máxima no cálculo de carga de treino.</p>
+        {msg && <p role="status" className="text-[13px] text-mist-300">{msg}</p>}
+        <button className="btn-primary" disabled={saving || !repo}>
+          {saving ? 'Salvando…' : 'Salvar perfil'}
+        </button>
+      </form>
+
+      <Section label="Dispositivos" className="!px-0">
+        {devices === null ? (
+          <p className="text-[13px] text-mist-500">Carregando…</p>
+        ) : devices.length === 0 ? (
+          <EmptyState title="Nenhum dispositivo">Cadastre sua H59 para gerar o token usado pelo serviço auxiliar.</EmptyState>
+        ) : (
+          devices.map((d) => (
+            <MetricRow
+              key={d.id}
+              label={d.displayName}
+              value=""
+              context={[
+                d.status === 'pending_identification' ? 'Aguardando primeira sincronização' : d.status === 'active' ? 'Ativo' : 'Aposentado',
+                d.firmwareVersion && `firmware ${d.firmwareVersion}`,
+                d.lastSeenAt && `visto em ${fmtDateTime(d.lastSeenAt, profile?.timezone ?? 'UTC')}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+          ))
+        )}
+        {mode === 'live' && (
+          <button onClick={addH59} className="btn-ghost mt-3 w-full border border-white/[0.07]">
+            Cadastrar H59
+          </button>
+        )}
+        {devErr && <p className="mt-2 text-[13px] text-rose-400">{devErr}</p>}
+        <div className="mt-4 rounded-xl bg-ink-850 px-4 py-3">
+          <Disclosure summary={<span className="text-[13px] text-mist-300">Compatibilidade da H59</span>}>
+            <p className="mt-2 text-[12px] leading-relaxed text-mist-500">{ADAPTERS.h59!.summary}</p>
+            <ul className="mt-3 space-y-2">
+              {ADAPTERS.h59!.capabilities.map((c) => (
+                <li key={c.data} className="text-[12px]">
+                  <span className="text-mist-200">{c.data}</span> <span className="text-mist-500">· {CONFIRMATION_LABEL[c.level]}</span>
+                  <span className="block text-mist-600">{c.note}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-[11px] text-mist-600">{ADAPTERS.h59!.transport}</p>
+          </Disclosure>
+        </div>
+        {newToken && (
+          <div className="mt-3 rounded-xl border border-pulse-500/30 bg-pulse-900/40 p-4">
+            <p className="text-[13px] font-medium text-pulse-300">Token do serviço auxiliar — copie agora</p>
+            <p className="mt-1 text-[12px] text-mist-400">Ele não será exibido novamente. Guarde-o apenas no computador que fará a ponte Bluetooth (arquivo .env do serviço auxiliar).</p>
+            <code className="mt-3 block select-all break-all rounded-lg bg-ink-950 p-3 font-mono text-[11px] text-mist-200">{newToken}</code>
+          </div>
+        )}
+      </Section>
+
+      <Section label="Sincronizações" className="!px-0">
+        {!logs || logs.length === 0 ? (
+          <p className="text-[13px] text-mist-500">Nenhuma sincronização registrada.</p>
+        ) : (
+          logs.map((l) => (
+            <MetricRow
+              key={l.id}
+              label={fmtDateTime(l.startedAt, profile?.timezone ?? 'UTC')}
+              value={SYNC_LABEL[l.status]}
+              tone={l.status === 'success' ? 'neutral' : 'muted'}
+              context={`${l.recordsInserted} novos · ${l.recordsRejected} rejeitados${l.errors.length ? ` · ${l.errors[0]!.message}` : ''}`}
+            />
+          ))
+        )}
+        <button className="tap mt-2 text-[13px] text-pulse-400" onClick={() => void refresh()}>
+          Atualizar dados
+        </button>
+      </Section>
+
+      <div className="mt-8 space-y-2">
+        {mode === 'demo' ? (
+          <button className="btn-ghost w-full border border-white/[0.07]" onClick={() => { onClose(); exitDemo(); }}>
+            Sair da demonstração
+          </button>
+        ) : (
+          <button className="btn-ghost w-full border border-white/[0.07] text-rose-400" onClick={() => { onClose(); void signOut(); }}>
+            Sair da conta
+          </button>
+        )}
+        <p className="pt-2 text-center text-[11px] text-mist-600">Ao sair, os dados guardados para uso offline são apagados deste aparelho.</p>
+      </div>
+    </Sheet>
+  );
+}
