@@ -48,6 +48,11 @@ def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def normalize_target(value: str) -> str:
+    """Endereço/nome configurado → forma comparável (sem aspas, espaços, e em maiúsculas)."""
+    return value.strip().strip('"').strip("'").strip().replace("-", ":").upper()
+
+
 class H59Adapter:
     adapter_id = "h59"
 
@@ -82,10 +87,23 @@ class H59Adapter:
     async def connect(self, address: str) -> None:
         from bleak import BleakClient, BleakScanner
         self.state = ConnectionState(status="scanning", address=address)
-        device = await BleakScanner.find_device_by_address(address, timeout=self.timeout)
+        wanted = normalize_target(address)
+
+        def match(dev: Any, adv: Any) -> bool:
+            name = (dev.name or getattr(adv, "local_name", None) or "").strip().upper()
+            return normalize_target(dev.address) == wanted or (name != "" and name == wanted)
+
+        # Varredura com filtro (endereço sem diferença de maiúsculas/espaços, ou o nome anunciado,
+        # ex. "H59_8204"). Duas tentativas: a pulseira anuncia em intervalos.
+        device = None
+        for _ in range(2):
+            device = await BleakScanner.find_device_by_filter(match, timeout=self.timeout / 2)
+            if device is not None:
+                break
         if device is None:
             self.state.status = "error"
-            raise AdapterError("Pulseira não encontrada. Ela está próxima, ligada e desconectada do celular?")
+            raise AdapterError(f"Pulseira {wanted!r} não encontrada. Confira BAND_ADDRESS no .env "
+                               "(endereço do scan ou o nome, ex. H59_8204) e se o Bluetooth do celular está desligado.")
         self.state.status = "connecting"
         self.client = BleakClient(device, timeout=self.timeout, disconnected_callback=self._on_disconnect)
         await self.client.connect()
