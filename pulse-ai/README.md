@@ -79,7 +79,8 @@ npm run test:all      # tudo acima
 2. **Auth** (Authentication → URL Configuration): *Site URL* e *Redirect URLs* =
    `https://davimoreiracon-a11y.github.io/Rotina-/pulse/`. Mantenha a confirmação de e-mail ligada.
 3. **Build**: `VITE_SUPABASE_URL=… VITE_SUPABASE_ANON_KEY=… npm run build` (gera `../pulse`).
-   O build atualmente versionado foi feito **sem** essas variáveis, então publica só a demonstração.
+   O build versionado em `../pulse` aponta para o projeto `kyhqleipagrqmydrfgqb` (São Paulo), com login real.
+   Para configurar um projeto novo de uma vez, cole `supabase/setup_completo.sql` (as duas migrações juntas) no SQL Editor.
 4. **GitHub Pages**: o repositório já é publicado pelo Pages; após o merge na branch publicada,
    o app fica em `…/Rotina-/pulse/`. O app Rotina continua na raiz.
 5. **iPhone**: abra o endereço no Safari → Compartilhar → **Adicionar à Tela de Início**.
