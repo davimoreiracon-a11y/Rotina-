@@ -1,8 +1,14 @@
 # Integração H59 — o que foi confirmado, o que é desconhecido e os testes físicos
 
-> **Situação:** nenhuma linha deste documento foi verificada em uma pulseira física pelo Pulse AI.
-> A pulseira do usuário ainda precisa ser identificada (modelo, hardware, firmware) antes de
-> qualquer dado dela ser tratado como confiável.
+> **Situação (07/12/2026):** a pulseira do usuário foi identificada (testes F1, F2 e F8 parcial, abaixo).
+> A leitura de dados (F3 em diante) ainda não foi feita: nenhum dado dela é tratado como confiável ainda.
+
+### Resultados na pulseira do usuário
+| Teste | Data | Resultado |
+|---|---|---|
+| F1 Descoberta (Windows) | 06/12/2026 | ✅ `H59_8204`; não anuncia o serviço UART na varredura (só aparece após conectar) |
+| F2 Identificação (Windows) | 07/12/2026 | ✅ hardware `H59_V2.0`, firmware `H59_2.00.16_260429` (OpenH59: `2.00.14`); UART `6e40fff0` com `6e400002`/`6e400003` ✅; canal bc `de5bf728` com `de5bf72a`/`de5bf729` ✅; DIS sem `2A24` (modelo), com `2A23`, `2A25`, `2A26`, `2A27`; serviço extra `FEE7` (não usado) |
+| F8 Windows | 07/12/2026 | Parcial: varredura e conexão funcionam no Windows (Python 3.15, bleak/WinRT). Exigiu `tzdata` e busca pelo nome anunciado. |
 
 ## 1. Fonte investigada: OpenH59
 

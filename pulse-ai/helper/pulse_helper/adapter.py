@@ -116,6 +116,8 @@ class H59Adapter:
 
     async def disconnect(self) -> None:
         if self.client is not None:
+            # Desconexão pedida pelo programa: não é falha (o callback só registra quedas inesperadas).
+            self.state.status = "disconnecting"
             try:
                 await self.client.disconnect()
             finally:
