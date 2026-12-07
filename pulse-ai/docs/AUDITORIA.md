@@ -52,7 +52,7 @@ contra uma simulação (e não contra o serviço real), isso está dito.
 ## 4. Pendente (não testado ou não implementado)
 | Item | Por quê / próximo passo |
 |---|---|
-| Testes contra um projeto Supabase real | Precisa de um projeto e das chaves. Repetir `test:db` adaptado e o fluxo de cadastro com e-mail real. |
+| Testes contra um projeto Supabase real | **Parcial (07/12/2026)**, projeto `kyhqleipagrqmydrfgqb`: migrações aplicadas; tabelas recusam acesso anônimo (401); `ingest_device_batch` recusa token inválido; confirmação de e-mail ligada; login com senha errada mostra "E-mail ou senha incorretos." no build publicado, sem erros de CSP. **Falta:** cadastro com e-mail real, confirmação, recuperação de senha e isolamento A × B com duas contas reais. |
 | Teste em iPhone físico (Safari, instalação, notch, telas de abertura) | Precisa do aparelho. |
 | Testes físicos F1–F8 da H59 | Ver `docs/H59_INTEGRACAO.md`. |
 | Limite de taxa na ingestão | O PostgREST não limita por token. Mitigação atual: tamanho máximo de lote e token revogável. Avaliar Edge Function com rate limit. |
