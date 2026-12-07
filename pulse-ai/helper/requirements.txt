@@ -1,1 +1,3 @@
 bleak>=0.22,<2
+# Windows não traz a base de fusos horários (IANA) que o zoneinfo usa.
+tzdata
