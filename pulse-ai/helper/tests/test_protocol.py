@@ -107,5 +107,13 @@ class Decoders(unittest.TestCase):
         self.assertTrue(r.onset_before_midnight_unconfirmed)
 
 
+class Target(unittest.TestCase):
+    def test_band_address_or_name_is_normalized(self):
+        from pulse_helper.adapter import normalize_target as n
+        self.assertEqual(n(" 31:31:46:37:82:04 "), "31:31:46:37:82:04")
+        self.assertEqual(n('"31-31-46-37-82-04"'), "31:31:46:37:82:04")
+        self.assertEqual(n("h59_8204"), "H59_8204")
+
+
 if __name__ == "__main__":
     unittest.main()

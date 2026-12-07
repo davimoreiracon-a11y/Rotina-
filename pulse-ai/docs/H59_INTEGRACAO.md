@@ -1,8 +1,15 @@
 # Integração H59 — o que foi confirmado, o que é desconhecido e os testes físicos
 
-> **Situação:** nenhuma linha deste documento foi verificada em uma pulseira física pelo Pulse AI.
-> A pulseira do usuário ainda precisa ser identificada (modelo, hardware, firmware) antes de
-> qualquer dado dela ser tratado como confiável.
+> **Situação (07/12/2026):** a pulseira do usuário foi identificada (testes F1, F2 e F8 parcial, abaixo).
+> A leitura de dados (F3 em diante) ainda não foi feita: nenhum dado dela é tratado como confiável ainda.
+
+### Resultados na pulseira do usuário
+| Teste | Data | Resultado |
+|---|---|---|
+| F1 Descoberta (Windows) | 06/12/2026 | ✅ `H59_8204`; não anuncia o serviço UART na varredura (só aparece após conectar) |
+| F2 Identificação (Windows) | 07/12/2026 | ✅ hardware `H59_V2.0`, firmware `H59_2.00.16_260429` (OpenH59: `2.00.14`); UART `6e40fff0` com `6e400002`/`6e400003` ✅; canal bc `de5bf728` com `de5bf72a`/`de5bf729` ✅; DIS sem `2A24` (modelo), com `2A23`, `2A25`, `2A26`, `2A27`; serviço extra `FEE7` (não usado) |
+| F3 Leitura seca (parcial) | 07/12/2026 | Formatos confirmados no firmware 2.00.16: bateria (`03 64…` = 100%); FC cmd 21 com cabeçalho `15 00 18 05` (24 pacotes, intervalo 5 min) e carimbo `80 a5 14 6b` = meia-noite local "ingênua"; único valor 0x49 = 73 bpm decodificado às 19:55 locais; passos `43 26 12 06 58 … 7b 00` = 123 passos às 22:00; "sem dados" `15 ff` / `39 ff` / `43 ff` reconhecidos. Pulseira com quase nenhum dado: medição automática de FC aparentemente desligada e pulseira fora do pulso (carregando). **Pendente:** repetir com a pulseira usada e o registro automático ligado no app oficial, e comparar com o QWatch Pro (F4). |
+| F8 Windows | 07/12/2026 | Parcial: varredura e conexão funcionam no Windows (Python 3.15, bleak/WinRT). Exigiu `tzdata` e busca pelo nome anunciado. |
 
 ## 1. Fonte investigada: OpenH59
 
