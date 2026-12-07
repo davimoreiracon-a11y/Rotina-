@@ -52,7 +52,7 @@ const tally = (domain: string, items: { quality: { level: QualityLevel }; discar
  * Pipeline completo: dados brutos → métricas → linha de base → inteligência.
  * Determinístico e sem efeitos colaterais: mesma entrada, mesma saída.
  */
-export function analyze(data: Dataset, profile: Pick<Profile, 'birthYear' | 'timezone'>, now: Date = new Date()): Analysis {
+export function analyze(data: Dataset, profile: Pick<Profile, 'birthYear' | 'timezone'> & { preferences?: Profile['preferences'] }, now: Date = new Date()): Analysis {
   const tz = profile.timezone;
   const today = dayKey(now, tz);
   const nights = sleepNights(data.sleep, tz);
@@ -66,7 +66,7 @@ export function analyze(data: Dataset, profile: Pick<Profile, 'birthYear' | 'tim
   const activities = summarizeActivities(
     data.activities,
     data.heartRate,
-    (day) => ({ restingHr: hrByDay.get(day)?.resting?.bpm ?? null, age }),
+    (day) => ({ restingHr: hrByDay.get(day)?.resting?.bpm ?? null, age, weightKg: profile.preferences?.bodyWeightKg ?? null, sex: profile.preferences?.sexForEstimates ?? null }),
     tz,
     (iso) => dayKey(iso, tz),
   );

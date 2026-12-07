@@ -5,7 +5,7 @@ import { dailyHeartRate, flagHeartRate, restingHeartRate } from './heartRate';
 import { dailyHrv, primaryHrvMetric } from './hrv';
 import { sleepNights, sleepRegularity } from './sleep';
 import { dailyOxygen } from './oxygen';
-import { activityLoad } from './activity';
+import { activityEnergy, activityLoad } from './activity';
 import { dayKey, minuteOfDay } from './time';
 
 const TZ = 'America/Sao_Paulo'; // UTC−3, sem horário de verão
@@ -141,5 +141,29 @@ describe('carga de atividade', () => {
     const none = activityLoad(60, null, null, { restingHr: null, age: null });
     expect(none.load).toBeNull();
     expect(none.reason).toMatch(/FC da sessão/);
+  });
+});
+
+describe('calorias estimadas (Keytel et al., 2005)', () => {
+  it('reproduz a equação masculina e feminina', () => {
+    // homem: (−55,0969 + 0,6309·150 + 0,1988·75 + 0,2017·30) kJ/min × 60 / 4,184 ≈ 868 kcal
+    const m = activityEnergy(60, 150, { restingHr: null, age: 30, weightKg: 75, sex: 'male' });
+    expect(m.energy?.kcal).toBe(868);
+    expect(m.energy?.estimated).toBe(true);
+    // mulher: (−20,4022 + 0,4472·150 − 0,1263·60 + 0,074·30) kJ/min × 60 / 4,184 ≈ 593 kcal
+    const f = activityEnergy(60, 150, { restingHr: null, age: 30, weightKg: 60, sex: 'female' });
+    expect(f.energy?.kcal).toBe(593);
+  });
+  it('não estima sem peso, idade, sexo ou FC, e diz o que falta', () => {
+    const r = activityEnergy(45, 140, { restingHr: null, age: 30, weightKg: null, sex: null });
+    expect(r.energy).toBeNull();
+    expect(r.reason).toContain('peso');
+    expect(r.reason).toContain('sexo');
+    expect(activityEnergy(45, null, { restingHr: null, age: 30, weightKg: 70, sex: 'male' }).reason).toContain('FC da sessão');
+  });
+  it('não estima fora da faixa de FC de exercício em que a fórmula foi validada', () => {
+    const r = activityEnergy(30, 72, { restingHr: null, age: 30, weightKg: 70, sex: 'male' });
+    expect(r.energy).toBeNull();
+    expect(r.reason).toContain('fora da faixa');
   });
 });

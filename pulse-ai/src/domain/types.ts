@@ -145,9 +145,13 @@ export interface Preferences {
   clock24h: boolean;
   /** Meta pessoal de sono em minutos (usada apenas como referência visual). */
   sleepGoalMinutes: number;
+  /** Peso corporal (kg), informado pelo usuário. Usado só na estimativa de calorias. */
+  bodyWeightKg: number | null;
+  /** Sexo usado pela fórmula de calorias (Keytel et al., 2005, tem equações separadas). */
+  sexForEstimates: 'male' | 'female' | null;
 }
 
-export const DEFAULT_PREFERENCES: Preferences = { clock24h: true, sleepGoalMinutes: 480 };
+export const DEFAULT_PREFERENCES: Preferences = { clock24h: true, sleepGoalMinutes: 480, bodyWeightKg: null, sexForEstimates: null };
 
 /** Conjunto de dados brutos disponível para os algoritmos. */
 export interface Dataset {

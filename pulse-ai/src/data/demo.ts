@@ -146,7 +146,7 @@ export class DemoRepository implements HealthRepository {
     displayName: 'Demonstração',
     birthYear: 1994,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-    preferences: { ...DEFAULT_PREFERENCES },
+    preferences: { ...DEFAULT_PREFERENCES, bodyWeightKg: 75, sexForEstimates: 'male' },
   };
 
   async loadDataset(): Promise<Dataset> {
