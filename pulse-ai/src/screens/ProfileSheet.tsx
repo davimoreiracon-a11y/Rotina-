@@ -15,6 +15,8 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
   const [name, setName] = useState('');
   const [birthYear, setBirthYear] = useState('');
   const [goal, setGoal] = useState('8');
+  const [weight, setWeight] = useState('');
+  const [sex, setSex] = useState<'' | 'male' | 'female'>('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [devices, setDevices] = useState<Device[] | null>(null);
@@ -27,6 +29,8 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
     setName(profile.displayName ?? '');
     setBirthYear(profile.birthYear ? String(profile.birthYear) : '');
     setGoal(String(profile.preferences.sleepGoalMinutes / 60));
+    setWeight(profile.preferences.bodyWeightKg != null ? String(profile.preferences.bodyWeightKg).replace('.', ',') : '');
+    setSex(profile.preferences.sexForEstimates ?? '');
     setMsg(null);
     setNewToken(null);
     if (repo) {
@@ -42,13 +46,20 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
     const g = Number(goal.replace(',', '.'));
     if (y !== null && !(Number.isInteger(y) && y >= 1900 && y <= new Date().getFullYear())) return setMsg('Ano de nascimento inválido.');
     if (!(g >= 4 && g <= 12)) return setMsg('Meta de sono entre 4 e 12 horas.');
+    const w = weight.trim() ? Number(weight.replace(',', '.')) : null;
+    if (w !== null && !(w >= 30 && w <= 250)) return setMsg('Peso entre 30 e 250 kg.');
     setSaving(true);
     try {
       const p = await repo.updateProfile({
         displayName: name.trim() || null,
         birthYear: y,
         timezone: profile.timezone === 'UTC' ? defaultTimezone() : profile.timezone,
-        preferences: { ...profile.preferences, sleepGoalMinutes: Math.round(g * 60) },
+        preferences: {
+          ...profile.preferences,
+          sleepGoalMinutes: Math.round(g * 60),
+          bodyWeightKg: w === null ? null : Math.round(w * 10) / 10,
+          sexForEstimates: sex || null,
+        },
       });
       setProfile(p);
       setMsg('Salvo.');
@@ -91,7 +102,23 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
             <input className="field mt-1.5" inputMode="decimal" value={goal} onChange={(e) => setGoal(e.target.value)} />
           </label>
         </div>
-        <p className="text-[11px] leading-relaxed text-mist-600">O ano de nascimento é usado apenas para estimar a FC máxima no cálculo de carga de treino.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="label">Peso (kg)</span>
+            <input className="field mt-1.5" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="opcional" />
+          </label>
+          <label className="block">
+            <span className="label">Sexo</span>
+            <select className="field mt-1.5" value={sex} onChange={(e) => setSex(e.target.value as '' | 'male' | 'female')}>
+              <option value="">Não informar</option>
+              <option value="male">Masculino</option>
+              <option value="female">Feminino</option>
+            </select>
+          </label>
+        </div>
+        <p className="text-[11px] leading-relaxed text-mist-600">
+          Ano de nascimento, peso e sexo são opcionais e usados só em estimativas: FC máxima (carga de treino) e calorias das atividades. Sem eles, essas estimativas não são calculadas.
+        </p>
         {msg && <p role="status" className="text-[13px] text-mist-300">{msg}</p>}
         <button className="btn-primary" disabled={saving || !repo}>
           {saving ? 'Salvando…' : 'Salvar perfil'}

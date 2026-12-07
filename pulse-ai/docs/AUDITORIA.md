@@ -60,6 +60,7 @@ contra uma simulação (e não contra o serviço real), isso está dito.
 | Exclusão de conta pelo app | O banco remove tudo em cascata (testado), mas não há botão; hoje exige o painel do Supabase. |
 | Edição de atividades | O banco permite; a interface só cria e exclui. |
 | Registro manual de FC/sono pela interface | Permitido pelo banco (RLS testado); sem tela ainda. |
+| Calorias da H59 | A pulseira envia um número de calorias a cada 15 min, mas a unidade não é confirmada (354 para 123 passos) e o app oficial não mostra calorias para comparar. Fica só no registro bruto. O Pulse AI mostra a **própria estimativa** por atividade (Keytel et al., 2005), identificada como estimativa. |
 | Leitura de estresse da H59 | Documentado no OpenH59, sem métrica correspondente no Pulse AI. |
 | Camada de linguagem (LLM) sobre os resultados | Não implementada. As análises atuais são modelos de texto sobre resultados determinísticos; uma LLM futura deve apenas reescrever esses resultados, nunca calcular. |
 

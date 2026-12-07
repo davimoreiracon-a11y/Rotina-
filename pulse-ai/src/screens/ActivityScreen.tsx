@@ -5,7 +5,7 @@ import { EmptyState, MetricRow, Pill, Section, Sheet } from '../ui/primitives';
 import { DailyBars } from '../ui/charts';
 import { IconPlus } from '../ui/icons';
 import { ACTIVITY_LABEL, SOURCE_LABEL, type ActivityType } from '../domain/types';
-import { LOAD_METHOD_LABEL, type ActivitySummary } from '../metrics/activity';
+import { ENERGY_METHOD_LABEL, LOAD_METHOD_LABEL, type ActivitySummary } from '../metrics/activity';
 import { addDays, dayRange } from '../metrics/time';
 import { fmtDayShort, fmtDec, fmtDuration, fmtInt, fmtTime, fmtWeekday } from '../lib/format';
 import type { Analysis } from '../intelligence/analyze';
@@ -95,6 +95,7 @@ export default function ActivityScreen() {
                               {fmtTime(x.startAt, a.tz)}
                               {x.avgHr !== null && ` · FC média ${x.avgHr}`}
                               {x.load && ` · carga ${x.load.value}`}
+                              {x.energy && ` · ~${fmtInt(x.energy.kcal)} kcal`}
                             </p>
                           </div>
                           <span className="numeral text-[17px] text-mist-200">{fmtDuration(x.durationMin)}</span>
@@ -137,6 +138,13 @@ function ActivityDetail({ a, activity, onClose }: { a: Analysis; activity: Activ
         value={activity.load?.value ?? '—'}
         tone={activity.load ? 'neutral' : 'muted'}
         context={activity.load ? `${LOAD_METHOD_LABEL[activity.load.method]}. ${activity.load.basis}.` : activity.loadUnavailableReason}
+      />
+      <MetricRow
+        label="Calorias estimadas"
+        value={activity.energy ? `~${fmtInt(activity.energy.kcal)}` : '—'}
+        unit={activity.energy ? 'kcal' : undefined}
+        tone={activity.energy ? 'neutral' : 'muted'}
+        context={activity.energy ? `${ENERGY_METHOD_LABEL}. ${activity.energy.basis}. Estimativa, não medição.` : activity.energyUnavailableReason}
       />
       <MetricRow label="Origem" value="" context={SOURCE_LABEL[activity.source]} />
       {err && <p className="mt-3 text-[13px] text-rose-400">{err}</p>}

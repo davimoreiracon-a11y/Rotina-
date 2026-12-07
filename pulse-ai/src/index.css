@@ -25,6 +25,7 @@ input, select, textarea { font-size: 16px; } /* evita zoom automático do Safari
   .numeral { @apply font-display tabular-nums tracking-tight; font-feature-settings: 'tnum' 1; }
   .hairline { @apply border-t border-white/[0.06]; }
   .field { @apply w-full rounded-xl border border-white/[0.08] bg-ink-850 px-4 py-3 text-mist-100 placeholder:text-mist-600 outline-none transition focus:border-pulse-500/60; }
+  select.field { @apply appearance-none; }
   .btn-primary { @apply w-full rounded-xl bg-pulse-500 px-4 py-3.5 text-[15px] font-semibold text-ink-950 transition active:scale-[0.99] active:bg-pulse-600 disabled:opacity-40; }
   .btn-ghost { @apply rounded-xl px-4 py-3 text-[15px] font-medium text-mist-300 transition active:bg-white/5; }
   .tap { @apply transition active:opacity-60; }
