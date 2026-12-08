@@ -176,6 +176,53 @@ const ctrl = (body) => fetch('http://127.0.0.1:54321/__control', { method: 'POST
       await p.getByText('copie agora').waitFor();
       await p.keyboard.press('Escape');
     });
+    await step('sincronizar pelo iPhone: sem Web Bluetooth mostra o caminho do Bluefy', async () => {
+      await nav(p, 'Hoje');
+      await p.getByRole('button', { name: 'Sincronizar pulseira' }).click();
+      await p.getByText(/Bluefy – Web BLE Browser/).waitFor();
+      await p.keyboard.press('Escape');
+    });
+    await step('sincronizar pelo iPhone: lê a pulseira (simulada) e envia com a sessão', async () => {
+      await p.context().addInitScript(() => {
+        const ck = (q) => { let s = 0; for (let i = 0; i < 15; i++) s += q[i]; q[15] = s & 255; return q; };
+        const pkt = (...b) => { const q = new Uint8Array(16); q.set(b); return ck(q); };
+        let listener = null;
+        const tx = { value: null, addEventListener: (_t, cb) => { listener = cb; }, startNotifications: async () => tx };
+        const emit = (q) => { tx.value = new DataView(q.buffer); listener && listener({ target: tx }); };
+        const rx = { writeValueWithoutResponse: async (d) => {
+          const cmd = d[0];
+          window.__bandWrites = (window.__bandWrites || []).concat(cmd);
+          setTimeout(() => {
+            if (cmd === 3) emit(pkt(3, 77, 0));
+            if (cmd === 21) { emit(pkt(21, 0, 24, 5)); emit(pkt(21, 1, 0, 0, 0, 0, 61, 62, 63)); }
+            if (cmd === 57) emit(pkt(57, 255));
+            if (cmd === 67) emit(pkt(67, 255));
+          }, 5);
+        } };
+        const uart = { getCharacteristic: async (u) => (String(u).startsWith('6e400002') ? rx : tx) };
+        const gatt = { connected: true, connect: async () => gatt, disconnect() { gatt.connected = false; },
+          getPrimaryService: async (u) => { if (u === '6e40fff0-b5a3-f393-e0a9-e50e24dcca9e') return uart; throw new Error('NotFoundError: serviço ausente'); } };
+        Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async (o) => { window.__btFilter = o; gatt.connected = true; return { name: 'H59_TESTE', gatt }; } } });
+      });
+      await p.reload();
+      await p.getByRole('button', { name: 'Sincronizar pulseira' }).click();
+      await p.getByText('Sincronizado', { exact: true }).waitFor({ timeout: 30000 });
+      await p.getByText(/^\d+ novo\(s\) · 0 já existia\(m\)$/).waitFor();
+      await p.getByText(/informe o usuário do QWatch Pro/).waitFor();
+      const writes = await p.evaluate(() => [...new Set(window.__bandWrites)].sort((a, b) => a - b));
+      assert.deepEqual(writes, [3, 21, 57, 67], 'só comandos de leitura');
+      const filter = await p.evaluate(() => window.__btFilter);
+      assert.equal(filter.filters[0].namePrefix, 'H59');
+      const posts = await (await fetch('http://127.0.0.1:54321/__posts')).json();
+      const sent = posts.find((x) => x.table === 'rpc/ingest_my_device_batch');
+      assert.ok(sent, 'lote não enviado');
+      assert.equal(sent.body.p_device_id, 'd1');
+      assert.equal(sent.body.p_batch.helper_version, 'web-0.1.0');
+      assert.equal(sent.body.p_batch.heart_rate.length, 9);
+      assert.equal(sent.body.p_batch.heart_rate[0].measured_at.endsWith('T03:00:00Z'), true);
+      assert.equal(sent.body.p_batch.device.capabilities.battery_percent_at_sync, 77);
+      await p.getByRole('button', { name: 'Ok' }).click();
+    });
     await step('registro manual de FC: validação, gravação como "manual" e exclusão', async () => {
       await nav(p, 'Saúde');
       await p.getByRole('button', { name: 'Registrar frequência cardíaca manualmente' }).click();

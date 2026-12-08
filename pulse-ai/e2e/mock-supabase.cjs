@@ -58,6 +58,12 @@ http.createServer((req, res) => {
       return send(res, 200, state.withData ? rows : []);
     }
     if (url.pathname === '/__posts') return send(res, 200, state.posts);
+    if (table === 'rpc/ingest_my_device_batch') {
+      const body = JSON.parse(raw || '{}');
+      state.posts.push({ table, body });
+      const n = ['heart_rate', 'hrv', 'steps', 'oxygen', 'sleep_sessions', 'raw_records'].reduce((a, k) => a + (body.p_batch?.[k]?.length ?? 0), 0);
+      return send(res, 200, { status: 'success', received: n, inserted: n, duplicates: 0, rejected: 0, errors: [] });
+    }
     if (table.startsWith('rpc/')) return send(res, 200, [{ device_id: 'd1', token: 'pulse_dev_' + '0'.repeat(64) }]);
     return send(res, 200, []);
   });

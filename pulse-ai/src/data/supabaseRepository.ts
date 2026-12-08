@@ -10,7 +10,7 @@ import {
 } from '../domain/types';
 import type { Analysis } from '../intelligence/analyze';
 import { BASELINE_ALGORITHM_VERSION } from '../intelligence/baseline';
-import { RepositoryError, type HealthRepository, type IngestTokenResult, type NewActivity } from './repository';
+import { RepositoryError, type HealthRepository, type IngestResult, type IngestTokenResult, type NewActivity } from './repository';
 
 type Row = Record<string, unknown>;
 const PAGE = 1000;
@@ -177,6 +177,16 @@ export class SupabaseRepository implements HealthRepository {
     if (error) throw toError(error);
     const row = (data as { device_id: string; token: string }[])[0]!;
     return { deviceId: row.device_id, token: row.token };
+  }
+
+  async ingestFromApp(deviceId: string, batch: Record<string, unknown>): Promise<IngestResult> {
+    const { data, error } = await this.db.rpc('ingest_my_device_batch', { p_device_id: deviceId, p_batch: batch });
+    if (error) {
+      if (/ingest_my_device_batch/.test(error.message ?? '') && /function|schema cache/i.test(error.message ?? ''))
+        throw new RepositoryError('O banco ainda não foi atualizado para sincronizar pelo iPhone (rode a atualização do Supabase).', 'unknown');
+      throw toError(error);
+    }
+    return data as IngestResult;
   }
 
   async saveAnalysis(a: Analysis) {
