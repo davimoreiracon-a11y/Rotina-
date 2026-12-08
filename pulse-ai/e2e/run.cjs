@@ -55,8 +55,16 @@ const ctrl = (body) => fetch('http://127.0.0.1:54321/__control', { method: 'POST
       await p.getByText('Índice do fabricante (método não declarado)').first().waitFor();
       await p.getByRole('tab', { name: 'SpO2' }).click();
       await p.getByText('Leituras suspeitas (7 dias)').waitFor();
-      await p.getByRole('tab', { name: '14 dias' }).click();
-      assert.equal(await p.getByRole('tab', { name: '14 dias' }).getAttribute('aria-selected'), 'true');
+      assert.equal(await p.getByRole('tab', { name: 'Diário' }).getAttribute('aria-selected'), 'true');
+      await p.getByText(/Leituras do dia \(máximo de cada hora\)/).waitFor();
+      for (const t of ['Semanal', 'Mensal']) {
+        await p.getByRole('tab', { name: t }).click();
+        assert.equal(await p.getByRole('tab', { name: t }).getAttribute('aria-selected'), 'true');
+        await p.getByText('SpO2 por dia (mediana).').waitFor();
+      }
+      await p.getByRole('tab', { name: 'Frequência' }).click();
+      await p.getByRole('tab', { name: 'Diário' }).click();
+      await p.getByText(/Todas as leituras do dia/).waitFor();
       assert.ok((await p.locator('.recharts-surface').count()) >= 1, 'gráfico ausente');
     });
     await step('Atividade: filtro por tipo', async () => {

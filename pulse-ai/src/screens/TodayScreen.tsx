@@ -6,6 +6,7 @@ import { MetricRow, Section } from '../ui/primitives';
 import { RingStat, Sparkline } from '../ui/visuals';
 import { RECOVERY_BAND_LABEL, type RecoveryResult } from '../intelligence/recovery';
 import type { Analysis } from '../intelligence/analyze';
+import { sleepPerformance } from '../intelligence/sleepNeed';
 import type { Baseline } from '../intelligence/baseline';
 import { sleepDuration } from '../metrics/sleep';
 import { flagHeartRate } from '../metrics/heartRate';
@@ -37,7 +38,7 @@ export default function TodayScreen() {
         const top = a.insights.filter((i) => i.kind === 'observation').slice(0, 2);
         return (
           <>
-            <SummaryRings a={a} goal={data.profile?.preferences.sleepGoalMinutes ?? 480} go={go} />
+            <SummaryRings a={a} go={go} />
             <div className="mx-auto mt-4 max-w-[36ch] px-5 text-center">
               {rec.status === 'insufficient_data' && <p className="text-[13px] text-mist-400">{rec.missing[0]}</p>}
               <button onClick={() => go('inteligencia')} className="tap mt-1 text-[13px] font-medium text-pulse-400">
@@ -162,11 +163,12 @@ function recoveryCaption(rec: RecoveryResult, a: Analysis) {
 }
 
 /** Topo da tela Hoje: Sono · Recuperação · Calorias. */
-function SummaryRings({ a, goal, go }: { a: Analysis; goal: number; go: ReturnType<typeof useNav>['go'] }) {
+function SummaryRings({ a, go }: { a: Analysis; go: ReturnType<typeof useNav>['go'] }) {
   const rec = a.recovery;
   const night = a.nights.find((n) => n.day === a.today);
   const slept = night ? sleepDuration(night) : null;
-  const sleepPct = slept !== null && goal > 0 ? Math.round((slept / goal) * 100) : null;
+  const need = a.sleepNeed;
+  const sleepPct = slept !== null ? sleepPerformance(slept, need) : null;
   const kcal = a.steps.find((s) => s.day === a.today)?.deviceEnergyKcal ?? null;
   const ref = energyReference(a);
   return (
@@ -174,11 +176,11 @@ function SummaryRings({ a, goal, go }: { a: Analysis; goal: number; go: ReturnTy
       <div className="flex items-start justify-between gap-2">
         <RingStat
           label="Sono"
-          value={sleepPct !== null ? `${Math.min(sleepPct, 999)}%` : '—'}
+          value={sleepPct !== null ? `${sleepPct}%` : '—'}
           fraction={sleepPct !== null ? sleepPct / 100 : null}
           color={SLEEP_COLOR}
-          caption={slept !== null ? `${fmtDuration(slept)} de ${fmtDuration(goal)}` : 'Nenhuma noite registrada'}
-          ariaLabel={slept !== null ? `Sono: ${fmtDuration(slept)}, ${sleepPct}% da sua meta` : 'Sono: nenhuma noite registrada'}
+          caption={slept !== null ? `${fmtDuration(slept)} de ${fmtDuration(need.totalMin)}` : 'Nenhuma noite registrada'}
+          ariaLabel={slept !== null ? `Sono: ${fmtDuration(slept)}, ${sleepPct}% da necessidade estimada de ${fmtDuration(need.totalMin)}` : 'Sono: nenhuma noite registrada'}
           onClick={() => go('sono')}
         />
         <RingStat
@@ -202,7 +204,7 @@ function SummaryRings({ a, goal, go }: { a: Analysis; goal: number; go: ReturnTy
         />
       </div>
       <p className="mx-auto mt-4 max-w-[40ch] text-center text-[11px] leading-snug text-mist-600">
-        Sono em % da sua meta · recuperação é um índice experimental do Pulse AI · calorias calculadas pela pulseira. Nenhum deles é medida clínica.
+        Sono em % da necessidade calculada pelo app · recuperação é um índice experimental do Pulse AI · calorias calculadas pela pulseira. Nenhum deles é medida clínica.
       </p>
     </div>
   );

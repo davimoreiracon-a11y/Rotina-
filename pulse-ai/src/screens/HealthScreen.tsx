@@ -2,16 +2,18 @@ import { useMemo, useState } from 'react';
 import { useApp } from '../state/AppState';
 import { ScreenFrame } from './common';
 import { EmptyState, MetricRow, QualityBadge, Section, Segmented } from '../ui/primitives';
-import { TrendChart } from '../ui/charts';
+import { IntradayChart, TrendChart, withGaps } from '../ui/charts';
 import { flagHeartRate, RESTING_METHOD_LABEL, type HrFlag } from '../metrics/heartRate';
 import { flagOxygen } from '../metrics/oxygen';
-import { addDays, dayRange } from '../metrics/time';
+import { addDays, dayKey, dayRange } from '../metrics/time';
 import { HRV_METRIC_LABEL, SOURCE_LABEL } from '../domain/types';
-import { fmtDateTime } from '../lib/format';
+import { fmtDateTime, fmtDayShort } from '../lib/format';
 import { vsBaseline } from './TodayScreen';
 import type { Analysis } from '../intelligence/analyze';
 
 type Metric = 'fc' | 'hrv' | 'spo2';
+type Period = 'dia' | 'semana' | 'mes';
+const PERIOD_DAYS: Record<Exclude<Period, 'dia'>, number> = { semana: 7, mes: 30 };
 
 const FLAG_LABEL: Record<HrFlag | 'invalid' | 'suspect_low', string> = {
   out_of_range: 'fora da faixa plausível',
@@ -25,7 +27,7 @@ import { ManualHeartRateSheet, RegisterButton } from './ManualEntry';
 
 export default function HealthScreen() {
   const [metric, setMetric] = useState<Metric>('fc');
-  const [period, setPeriod] = useState<'14' | '30'>('30');
+  const [period, setPeriod] = useState<Period>('dia');
   const [adding, setAdding] = useState(false);
   return (
     <>
@@ -48,11 +50,20 @@ export default function HealthScreen() {
                 { value: 'spo2', label: 'SpO2' },
               ]}
             />
-            <Segmented ariaLabel="Período do gráfico" value={period} onChange={setPeriod} options={[{ value: '14', label: '14 dias' }, { value: '30', label: '30 dias' }]} />
+            <Segmented
+              ariaLabel="Período do gráfico"
+              value={period}
+              onChange={setPeriod}
+              options={[
+                { value: 'dia', label: 'Diário' },
+                { value: 'semana', label: 'Semanal' },
+                { value: 'mes', label: 'Mensal' },
+              ]}
+            />
           </div>
-          {metric === 'fc' && <HeartPanel a={a} days={Number(period)} />}
-          {metric === 'hrv' && <HrvPanel a={a} days={Number(period)} />}
-          {metric === 'spo2' && <OxygenPanel a={a} days={Number(period)} />}
+          {metric === 'fc' && <HeartPanel a={a} period={period} />}
+          {metric === 'hrv' && <HrvPanel a={a} period={period} />}
+          {metric === 'spo2' && <OxygenPanel a={a} period={period} />}
           <RecentReadings a={a} metric={metric} onAdd={metric === 'fc' ? () => setAdding(true) : undefined} />
         </>
       )}
@@ -66,7 +77,12 @@ function series<T extends { day: string }>(a: Analysis, days: number, rows: T[],
   return dayRange(addDays(a.today, -(days - 1)), a.today).map((day) => ({ day, value: by.has(day) ? (pick(by.get(day)!) ?? null) : null }));
 }
 
-function HeartPanel({ a, days }: { a: Analysis; days: number }) {
+function HeartPanel({ a, period }: { a: Analysis; period: Period }) {
+  const { data } = useApp();
+  const hrSamples = useMemo(() => {
+    const bad = new Set(flagHeartRate(data.dataset.heartRate).map((f) => f.id));
+    return data.dataset.heartRate.filter((m) => !bad.has(m.id)).map((m) => ({ at: m.measuredAt, v: m.bpm }));
+  }, [data.dataset.heartRate]);
   const today = a.hr.find((d) => d.day === a.today) ?? a.hr[a.hr.length - 1];
   const b = a.baselines.resting_hr;
   return (
@@ -85,8 +101,23 @@ function HeartPanel({ a, days }: { a: Analysis; days: number }) {
           <p className="text-[14px] text-mist-500">Sem dados suficientes para a FC de repouso de hoje.</p>
         )}
         <div className="mt-5">
-          <TrendChart data={series(a, days, a.hr, (d) => d.resting?.bpm)} unit="bpm" baseline={b.status === 'established' ? { center: b.center!, spread: b.spread! } : null} />
-          <p className="mt-1 text-[12px] text-mist-500">{b.status === 'established' ? 'Faixa verde: sua linha de base (mediana ± variação de 28 dias).' : `Linha de base em construção: ${b.nDays}/${b.requiredDays} dias.`}</p>
+          {period === 'dia' ? (
+            <DayChart
+              a={a}
+              unit="bpm"
+              maxGapMin={20}
+              what="Todas as leituras do dia (a cada 5 min)"
+              samples={hrSamples}
+            />
+          ) : (
+            <>
+              <TrendChart data={series(a, PERIOD_DAYS[period], a.hr, (d) => d.resting?.bpm)} unit="bpm" baseline={b.status === 'established' ? { center: b.center!, spread: b.spread! } : null} />
+              <p className="mt-1 text-[12px] text-mist-500">
+                FC de repouso por dia ·{' '}
+                {b.status === 'established' ? 'faixa verde: sua linha de base (mediana ± variação de 28 dias).' : `linha de base em construção: ${b.nDays}/${b.requiredDays} dias.`}
+              </p>
+            </>
+          )}
         </div>
       </Section>
       {today && (
@@ -104,7 +135,8 @@ function HeartPanel({ a, days }: { a: Analysis; days: number }) {
   );
 }
 
-function HrvPanel({ a, days }: { a: Analysis; days: number }) {
+function HrvPanel({ a, period }: { a: Analysis; period: Period }) {
+  const { data } = useApp();
   if (!a.hrvMetric) return <div className="px-5 pt-6"><EmptyState title="Nenhuma medição de HRV">Quando o dispositivo enviar HRV, o método de cálculo será exibido aqui.</EmptyState></div>;
   const last = a.hrv[a.hrv.length - 1];
   const b = a.baselines.hrv;
@@ -124,7 +156,14 @@ function HrvPanel({ a, days }: { a: Analysis; days: number }) {
           </>
         )}
         <div className="mt-5">
-          <TrendChart data={series(a, days, a.hrv, (d) => d.ms)} unit="ms" baseline={b.status === 'established' ? { center: b.center!, spread: b.spread! } : null} />
+          {period === 'dia' ? (
+            <DayChart a={a} unit="ms" maxGapMin={90} what="Leituras do dia" samples={data.dataset.hrv.filter((m) => m.metric === a.hrvMetric).map((m) => ({ at: m.measuredAt, v: m.ms }))} />
+          ) : (
+            <>
+              <TrendChart data={series(a, PERIOD_DAYS[period], a.hrv, (d) => d.ms)} unit="ms" baseline={b.status === 'established' ? { center: b.center!, spread: b.spread! } : null} />
+              <p className="mt-1 text-[12px] text-mist-500">HRV por dia (mediana).</p>
+            </>
+          )}
         </div>
       </Section>
       <Section label="Método">
@@ -144,7 +183,8 @@ function HrvPanel({ a, days }: { a: Analysis; days: number }) {
   );
 }
 
-function OxygenPanel({ a, days }: { a: Analysis; days: number }) {
+function OxygenPanel({ a, period }: { a: Analysis; period: Period }) {
+  const { data } = useApp();
   if (!a.oxygen.length) return <div className="px-5 pt-6"><EmptyState title="Nenhuma medição de SpO2" /></div>;
   const last = a.oxygen[a.oxygen.length - 1]!;
   const recentFlags = a.oxygen.filter((o) => o.day > addDays(a.today, -7)).reduce((s, o) => s + o.flagged.length, 0);
@@ -157,7 +197,14 @@ function OxygenPanel({ a, days }: { a: Analysis; days: number }) {
         </p>
         <p className="mt-2 text-[13px] text-mist-400">Mediana {last.day === a.today ? 'de hoje' : `de ${last.day}`} · {last.hoursWithData} horas com leitura</p>
         <div className="mt-5">
-          <TrendChart data={series(a, days, a.oxygen, (d) => d.median)} unit="%" domain={[88, 100]} />
+          {period === 'dia' ? (
+            <DayChart a={a} unit="%" maxGapMin={90} domain={[88, 100]} what="Leituras do dia (máximo de cada hora)" samples={data.dataset.oxygen.filter((m) => !flagOxygen(m)).map((m) => ({ at: m.measuredAt, v: m.percent }))} />
+          ) : (
+            <>
+              <TrendChart data={series(a, PERIOD_DAYS[period], a.oxygen, (d) => d.median)} unit="%" domain={[88, 100]} />
+              <p className="mt-1 text-[12px] text-mist-500">SpO2 por dia (mediana).</p>
+            </>
+          )}
         </div>
       </Section>
       <Section label="Disponibilidade e consistência">
@@ -226,5 +273,28 @@ function RecentReadings({ a, metric, onAdd }: { a: Analysis; metric: Metric; onA
         </ul>
       )}
     </Section>
+  );
+}
+
+/** Gráfico do dia: hoje, ou o dia mais recente com leituras. */
+function DayChart({ a, samples, unit, maxGapMin, what, domain }: { a: Analysis; samples: { at: string; v: number }[]; unit: string; maxGapMin: number; what: string; domain?: [number, number] }) {
+  const { day, points } = useMemo(() => {
+    const byDay = new Map<string, { t: number; v: number }[]>();
+    for (const s of samples) {
+      const d = dayKey(s.at, a.tz);
+      if (!byDay.has(d)) byDay.set(d, []);
+      byDay.get(d)!.push({ t: Date.parse(s.at), v: s.v });
+    }
+    const d = byDay.has(a.today) ? a.today : [...byDay.keys()].sort().pop();
+    return { day: d ?? null, points: d ? byDay.get(d)!.sort((x, y) => x.t - y.t) : [] };
+  }, [samples, a.tz, a.today]);
+  if (!day || points.length === 0) return <p className="text-[13px] text-mist-500">Sem leituras para mostrar.</p>;
+  return (
+    <>
+      <IntradayChart data={withGaps(points, maxGapMin)} unit={unit} tz={a.tz} domain={domain} />
+      <p className="mt-1 text-[12px] text-mist-500">
+        {what} · {day === a.today ? 'hoje' : fmtDayShort(day)} · {points.length} leitura(s)
+      </p>
+    </>
   );
 }

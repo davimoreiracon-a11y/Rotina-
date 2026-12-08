@@ -1,3 +1,4 @@
+import { assessSleepNeed, type SleepNeed } from './sleepNeed';
 import type { Dataset, HrvMetric, Profile, QualityLevel } from '../domain/types';
 import { dailySteps, summarizeActivities, type ActivitySummary, type DailySteps } from '../metrics/activity';
 import { dailyHeartRate, type DailyHeartRate } from '../metrics/heartRate';
@@ -32,6 +33,8 @@ export interface Analysis {
   steps: DailySteps[];
   baselines: Record<BaselineMetric, Baseline>;
   recovery: RecoveryResult;
+  /** Necessidade de sono estimada para a última noite (hoje). */
+  sleepNeed: SleepNeed;
   sleepIntel: SleepIntelligence;
   training: TrainingIntelligence;
   insights: Insight[];
@@ -88,6 +91,7 @@ export function analyze(data: Dataset, profile: Pick<Profile, 'birthYear' | 'tim
     ),
   };
 
+  const sleepNeed = assessSleepNeed(nights, today, age, baselines.sleep_duration);
   const recovery = assessRecovery(today, hrv, hrvMetric, hr, nights);
   const sleepIntel = analyzeSleep(nights, today);
   const training = analyzeTraining(activities, today);
@@ -108,6 +112,7 @@ export function analyze(data: Dataset, profile: Pick<Profile, 'birthYear' | 'tim
     steps,
     baselines,
     recovery,
+    sleepNeed,
     sleepIntel,
     training,
     insights,

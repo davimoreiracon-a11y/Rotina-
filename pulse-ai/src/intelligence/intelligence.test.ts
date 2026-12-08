@@ -107,3 +107,38 @@ describe('pipeline completo', () => {
     expect(rhr.evidence.map((e) => e.label)).toContain('Linha de base pessoal');
   });
 });
+
+describe('necessidade de sono calculada pelo app', async () => {
+  const { assessSleepNeed, sleepPerformance, recommendedSleepRange } = await import('./sleepNeed');
+  const n = (day: string, min: number) => ({ day, sessionId: day, startAt: '', endAt: '', inBedMin: min, asleepMin: min, stages: null, onsetMin: 0, wakeMin: min, midpointMin: min / 2 }) as unknown as SleepNight;
+  const today = '2026-12-08';
+  const nightsBefore = (k: number, min: number) => Array.from({ length: k }, (_, i) => n(addDays(today, -(i + 1)), min));
+
+  it('sem histórico: meio da faixa recomendada (adulto 8 h), sem déficit', () => {
+    const nights = [n(today, 531)];
+    const need = assessSleepNeed(nights, today, 35, computeBaseline('sleep_duration', [], today));
+    expect(need).toMatchObject({ baseMin: 480, baseSource: 'guideline', debtMin: 0, totalMin: 480 });
+    expect(sleepPerformance(531, need)).toBe(100); // 111 % limitado a 100
+    expect(sleepPerformance(420, need)).toBe(88);
+  });
+
+  it('déficit das 7 noites anteriores soma 1/7, no máximo 1 h', () => {
+    const nights = nightsBefore(7, 360); // 6 h/noite → 120 min de déficit por noite
+    const need = assessSleepNeed(nights, today, 35, computeBaseline('sleep_duration', [], today));
+    expect(need.debtMin).toBe(840);
+    expect(need.debtAdjustMin).toBe(60);
+    expect(need.totalMin).toBe(540);
+  });
+
+  it('com 14+ noites usa o padrão pessoal, limitado à faixa recomendada', () => {
+    const nights = nightsBefore(20, 600); // 10 h habituais → limitado a 9 h
+    const b = computeBaseline('sleep_duration', nights.map((x) => ({ day: x.day, value: 600 })), today);
+    const need = assessSleepNeed(nights, today, 35, b);
+    expect(need).toMatchObject({ baseSource: 'personal', baseMin: 540, debtMin: 0, totalMin: 540 });
+  });
+
+  it('faixa por idade (NSF 2015)', () => {
+    expect(recommendedSleepRange(70)).toMatchObject({ min: 420, max: 480 });
+    expect(recommendedSleepRange(null)).toMatchObject({ min: 420, max: 540 });
+  });
+});

@@ -14,7 +14,6 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
   const profile = data.profile;
   const [name, setName] = useState('');
   const [birthYear, setBirthYear] = useState('');
-  const [goal, setGoal] = useState('8');
   const [weight, setWeight] = useState('');
   const [sex, setSex] = useState<'' | 'male' | 'female'>('');
   const [saving, setSaving] = useState(false);
@@ -28,7 +27,6 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
     if (!open || !profile) return;
     setName(profile.displayName ?? '');
     setBirthYear(profile.birthYear ? String(profile.birthYear) : '');
-    setGoal(String(profile.preferences.sleepGoalMinutes / 60));
     setWeight(profile.preferences.bodyWeightKg != null ? String(profile.preferences.bodyWeightKg).replace('.', ',') : '');
     setSex(profile.preferences.sexForEstimates ?? '');
     setMsg(null);
@@ -43,9 +41,7 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
     e.preventDefault();
     if (!repo || !profile) return;
     const y = birthYear ? Number(birthYear) : null;
-    const g = Number(goal.replace(',', '.'));
     if (y !== null && !(Number.isInteger(y) && y >= 1900 && y <= new Date().getFullYear())) return setMsg('Ano de nascimento inválido.');
-    if (!(g >= 4 && g <= 12)) return setMsg('Meta de sono entre 4 e 12 horas.');
     const w = weight.trim() ? Number(weight.replace(',', '.')) : null;
     if (w !== null && !(w >= 30 && w <= 250)) return setMsg('Peso entre 30 e 250 kg.');
     setSaving(true);
@@ -56,7 +52,6 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
         timezone: profile.timezone === 'UTC' ? defaultTimezone() : profile.timezone,
         preferences: {
           ...profile.preferences,
-          sleepGoalMinutes: Math.round(g * 60),
           bodyWeightKg: w === null ? null : Math.round(w * 10) / 10,
           sexForEstimates: sex || null,
         },
@@ -92,16 +87,11 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
           <span className="label">Nome</span>
           <input className="field mt-1.5" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         </label>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="label">Ano de nascimento</span>
-            <input className="field mt-1.5" inputMode="numeric" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} placeholder="opcional" />
-          </label>
-          <label className="block">
-            <span className="label">Meta de sono (h)</span>
-            <input className="field mt-1.5" inputMode="decimal" value={goal} onChange={(e) => setGoal(e.target.value)} />
-          </label>
-        </div>
+        <label className="block">
+          <span className="label">Ano de nascimento</span>
+          <input className="field mt-1.5" inputMode="numeric" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} placeholder="opcional" />
+          <span className="mt-1.5 block text-[12px] text-mist-600">Usado na necessidade de sono (calculada pelo app) e nas estimativas de calorias.</span>
+        </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className="label">Peso (kg)</span>
