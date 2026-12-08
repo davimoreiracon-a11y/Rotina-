@@ -3,7 +3,7 @@ import type { HeartRateMeasurement, HrvMeasurement, OxygenMeasurement, SleepSess
 import { assessQuality } from './quality';
 import { dailyHeartRate, flagHeartRate, restingHeartRate } from './heartRate';
 import { dailyHrv, primaryHrvMetric } from './hrv';
-import { sleepNights, sleepRegularity } from './sleep';
+import { sleepNights, sleepRegularity, stageBreakdown, summarizeStages } from './sleep';
 import { dailyOxygen } from './oxygen';
 import { activityEnergy, activityLoad, dailySteps } from './activity';
 import { dayKey, minuteOfDay } from './time';
@@ -177,5 +177,24 @@ describe('calorias da pulseira por dia', () => {
     );
     expect(days.find((d) => d.day === '2026-12-07')).toMatchObject({ steps: 831, deviceEnergyKcal: 35, energyIntervals: 3 });
     expect(days.find((d) => d.day === '2026-12-08')).toMatchObject({ steps: 10, deviceEnergyKcal: null, energyIntervals: 0 });
+  });
+});
+
+describe('estágios do sono', () => {
+  // noite real 07→08/12: profundo 103, leve 362, REM 66, acordado 6 (igual ao app oficial)
+  const night = { day: '2026-12-08', stages: { deep: 103, light: 362, rem: 66, awake: 6 } } as unknown as Parameters<typeof stageBreakdown>[0];
+  it('% calculado sobre o tempo dormindo (acordado fora)', () => {
+    const b = stageBreakdown(night)!;
+    expect(b.asleepMin).toBe(531);
+    expect(b.share).toEqual({ deep: 19, rem: 12, light: 68 });
+  });
+  it('média do período ignora noites sem estágios', () => {
+    const s = summarizeStages([night, { ...night, day: '2026-12-09', stages: null } as never, { ...night, day: '2026-12-10', stages: { deep: 83, light: 342, rem: 86, awake: 10 } } as never]);
+    expect(s.nights).toBe(2);
+    expect(s.avgMinutes).toEqual({ deep: 93, light: 352, rem: 76, awake: 8 });
+  });
+  it('sem estágios: nada inventado', () => {
+    expect(stageBreakdown({ ...night, stages: null } as never)).toBeNull();
+    expect(summarizeStages([])).toEqual({ nights: 0, avgMinutes: null, avgShare: null });
   });
 });

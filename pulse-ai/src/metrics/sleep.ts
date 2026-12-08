@@ -107,3 +107,52 @@ export function summarizeSleep(nights: readonly SleepNight[]): SleepPeriodSummar
     regularity: sleepRegularity(nights),
   };
 }
+
+export type AsleepStage = 'deep' | 'rem' | 'light';
+
+/**
+ * Faixas TÍPICAS de adultos saudáveis medidas em laboratório do sono (polissonografia),
+ * em % do tempo dormindo. Variam com a idade e de pessoa para pessoa; os estágios da
+ * pulseira são estimados por movimento e FC e não equivalem a polissonografia.
+ * Servem só como referência visual, nunca como diagnóstico.
+ */
+export const TYPICAL_STAGE_SHARE: Record<AsleepStage, { min: number; max: number }> = {
+  deep: { min: 13, max: 23 },
+  rem: { min: 20, max: 25 },
+  light: { min: 50, max: 60 },
+};
+
+export interface StageBreakdown {
+  /** Minutos por estágio. */
+  minutes: Record<SleepStage, number>;
+  /** % do tempo DORMINDO (acordado fora do denominador). */
+  share: Record<AsleepStage, number>;
+  asleepMin: number;
+}
+
+export function stageBreakdown(n: SleepNight): StageBreakdown | null {
+  if (!n.stages) return null;
+  const asleep = n.stages.deep + n.stages.rem + n.stages.light;
+  if (asleep <= 0) return null;
+  const pct = (m: number) => round((m / asleep) * 100);
+  return { minutes: { ...n.stages }, share: { deep: pct(n.stages.deep), rem: pct(n.stages.rem), light: pct(n.stages.light) }, asleepMin: asleep };
+}
+
+export interface StagePeriodSummary {
+  /** Noites do período que têm estágios. */
+  nights: number;
+  avgMinutes: Record<SleepStage, number> | null;
+  avgShare: Record<AsleepStage, number> | null;
+}
+
+/** Médias por estágio nas noites com estágios (noites sem estágios não entram). */
+export function summarizeStages(nights: readonly SleepNight[]): StagePeriodSummary {
+  const bs = nights.map(stageBreakdown).filter((b): b is StageBreakdown => b !== null);
+  if (!bs.length) return { nights: 0, avgMinutes: null, avgShare: null };
+  const avg = (f: (b: StageBreakdown) => number) => round(mean(bs.map(f))!);
+  return {
+    nights: bs.length,
+    avgMinutes: { deep: avg((b) => b.minutes.deep), rem: avg((b) => b.minutes.rem), light: avg((b) => b.minutes.light), awake: avg((b) => b.minutes.awake) },
+    avgShare: { deep: avg((b) => b.share.deep), rem: avg((b) => b.share.rem), light: avg((b) => b.share.light) },
+  };
+}

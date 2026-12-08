@@ -4,14 +4,12 @@ import { useApp } from '../state/AppState';
 import { ScreenFrame } from './common';
 import { EmptyState, MetricRow, Section, Segmented } from '../ui/primitives';
 import { Hypnogram, STAGE_COLOR, STAGE_LABEL } from '../ui/visuals';
-import { DailyBars } from '../ui/charts';
-import { sleepDuration, summarizeSleep } from '../metrics/sleep';
+import { DailyBars, StageBars } from '../ui/charts';
+import { sleepDuration, stageBreakdown, summarizeSleep, summarizeStages, TYPICAL_STAGE_SHARE, type AsleepStage, type SleepNight } from '../metrics/sleep';
 import { addDays, dayRange } from '../metrics/time';
 import { fmtClock, fmtDayShort, fmtDuration, fmtWeekday, signed } from '../lib/format';
-import type { SleepStage } from '../domain/types';
 import { ManualSleepSheet, RegisterButton } from './ManualEntry';
 
-const STAGES: SleepStage[] = ['awake', 'rem', 'light', 'deep'];
 
 export default function SleepScreen() {
   const { data } = useApp();
@@ -45,17 +43,7 @@ export default function SleepScreen() {
                 {last.stages && lastSession?.stages.length ? (
                   <>
                     <Hypnogram night={last} stages={lastSession.stages} />
-                    <div className="mt-5 grid grid-cols-4 gap-2">
-                      {STAGES.map((s) => (
-                        <div key={s}>
-                          <p className="flex items-center gap-1.5 text-[11px] text-mist-500">
-                            <span className="h-1.5 w-1.5 rounded-full" style={{ background: STAGE_COLOR[s] }} />
-                            {STAGE_LABEL[s]}
-                          </p>
-                          <p className="numeral mt-1 text-[15px] text-mist-200">{fmtDuration(last.stages![s])}</p>
-                        </div>
-                      ))}
-                    </div>
+                    <StageTable night={last} />
                     <p className="mt-4 text-[12px] leading-relaxed text-mist-600">Estágios estimados pelo algoritmo do dispositivo a partir de movimento e frequência cardíaca; não equivalem a uma polissonografia.</p>
                   </>
                 ) : (
@@ -91,7 +79,7 @@ export default function SleepScreen() {
               </p>
             </Section>
 
-            <Section label="Duração" aside={<div className="w-36"><Segmented ariaLabel="Período" value={period} onChange={setPeriod} options={[{ value: '7', label: '7 dias' }, { value: '30', label: '30 dias' }]} /></div>}>
+            <Section label="Duração" aside={<div className="w-36"><Segmented ariaLabel="Período" value={period} onChange={setPeriod} options={[{ value: '7', label: 'Semanal' }, { value: '30', label: 'Mensal' }]} /></div>}>
               <DailyBars
                 data={bars}
                 unit=""
@@ -101,6 +89,8 @@ export default function SleepScreen() {
               />
               <p className="mt-2 text-[12px] text-mist-500">Linha tracejada: sua necessidade de sono estimada ({fmtDuration(need.totalMin)}).</p>
             </Section>
+
+            <StagesOverPeriod nights={inPeriod} from={from} today={a.today} days={days} />
 
             <Section label={`Horários · ${days} dias`}>
               {summary.nights === 0 ? (
@@ -157,5 +147,88 @@ export default function SleepScreen() {
       }}
     </ScreenFrame>
     </>
+  );
+}
+
+const ASLEEP: AsleepStage[] = ['deep', 'rem', 'light'];
+
+function shareStatus(k: AsleepStage, pct: number) {
+  const r = TYPICAL_STAGE_SHARE[k];
+  if (pct < r.min) return { text: 'abaixo da faixa típica', cls: 'text-amber-400' };
+  if (pct > r.max) return { text: 'acima da faixa típica', cls: 'text-mist-300' };
+  return { text: 'dentro da faixa típica', cls: 'text-pulse-400' };
+}
+
+/** Estágios de uma noite: minutos, % do sono e comparação com a faixa típica de adultos. */
+function StageTable({ night }: { night: SleepNight }) {
+  const b = stageBreakdown(night);
+  if (!b) return null;
+  return (
+    <div className="mt-5">
+      {ASLEEP.map((k) => {
+        const st = shareStatus(k, b.share[k]);
+        const r = TYPICAL_STAGE_SHARE[k];
+        return (
+          <div key={k} className="hairline py-2.5 first:border-t-0">
+            <div className="flex items-baseline justify-between">
+              <span className="flex items-center gap-2 text-[14px] text-mist-200">
+                <span className="h-2 w-2 rounded-full" style={{ background: STAGE_COLOR[k] }} />
+                {STAGE_LABEL[k]}
+              </span>
+              <span className="text-[13px] text-mist-500">
+                <span className="numeral text-[16px] text-mist-100">{fmtDuration(b.minutes[k])}</span> · {b.share[k]}%
+              </span>
+            </div>
+            <div className="relative mt-2 h-1.5 w-full rounded-full bg-ink-700">
+              <span className="absolute h-full rounded-full bg-white/10" style={{ left: `${r.min}%`, width: `${r.max - r.min}%` }} />
+              <span className="absolute h-full rounded-full" style={{ width: `${Math.min(100, b.share[k])}%`, background: STAGE_COLOR[k], opacity: 0.9 }} />
+            </div>
+            <p className="mt-1 text-[11px] text-mist-600">
+              Típico: {r.min}–{r.max}% do sono · <span className={st.cls}>{st.text}</span>
+            </p>
+          </div>
+        );
+      })}
+      <div className="hairline flex items-baseline justify-between py-2.5">
+        <span className="flex items-center gap-2 text-[14px] text-mist-200">
+          <span className="h-2 w-2 rounded-full" style={{ background: STAGE_COLOR.awake }} />
+          {STAGE_LABEL.awake}
+        </span>
+        <span className="numeral text-[16px] text-mist-100">{fmtDuration(b.minutes.awake)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Estágios noite a noite no período + médias. */
+function StagesOverPeriod({ nights, from, today, days }: { nights: SleepNight[]; from: string; today: string; days: number }) {
+  const sum = summarizeStages(nights);
+  if (sum.nights === 0) return null;
+  const by = new Map(nights.map((n) => [n.day, n]));
+  const data = dayRange(from, today).map((day) => {
+    const st = by.get(day)?.stages ?? null;
+    return { day, deep: st?.deep ?? null, light: st?.light ?? null, rem: st?.rem ?? null, awake: st?.awake ?? null };
+  });
+  return (
+    <Section label={`Estágios · ${days === 7 ? 'semana' : 'mês'}`} aside={<span className="text-[12px] text-mist-500">{sum.nights} noite(s) com estágios</span>}>
+      <StageBars data={data} colors={STAGE_COLOR} labels={STAGE_LABEL} tickFmt={days === 7 ? fmtWeekday : fmtDayShort} />
+      <div className="mt-4">
+        {ASLEEP.map((k) => {
+          const st = shareStatus(k, sum.avgShare![k]);
+          return (
+            <MetricRow
+              key={k}
+              label={`${STAGE_LABEL[k]} · média`}
+              value={fmtDuration(sum.avgMinutes![k])}
+              context={`${sum.avgShare![k]}% do sono · típico ${TYPICAL_STAGE_SHARE[k].min}–${TYPICAL_STAGE_SHARE[k].max}% · ${st.text}`}
+            />
+          );
+        })}
+        <MetricRow label="Acordado · média" value={fmtDuration(sum.avgMinutes!.awake)} context="Tempo acordado dentro do período de sono" />
+      </div>
+      <p className="mt-2 text-[12px] leading-relaxed text-mist-600">
+        Faixas típicas de adultos saudáveis medidas em laboratório do sono; variam com a idade. A pulseira estima os estágios por movimento e frequência cardíaca, então use a comparação como referência, não como diagnóstico.
+      </p>
+    </Section>
   );
 }

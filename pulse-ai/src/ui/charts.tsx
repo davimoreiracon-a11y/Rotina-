@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmtDayShort } from '../lib/format';
+import type { SleepStage } from '../domain/types';
 
 /**
  * Gráficos (Recharts). Este módulo só é carregado pelas telas secundárias,
@@ -123,6 +124,54 @@ export const IntradayChart = memo(function IntradayChart({ data, unit, tz, domai
           />
           <Line type="monotone" dataKey="v" stroke="#5fd394" strokeWidth={1.4} dot={data.length <= 30 ? { r: 1.8, fill: '#5fd394', stroke: 'none' } : false} activeDot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
         </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+});
+
+export interface StageNight {
+  day: string;
+  deep: number | null;
+  light: number | null;
+  rem: number | null;
+  awake: number | null;
+}
+
+/** Estágios por noite (barras empilhadas, horas). Noite sem estágios = barra vazia. */
+export const StageBars = memo(function StageBars({ data, colors, labels, tickFmt }: { data: StageNight[]; colors: Record<SleepStage, string>; labels: Record<SleepStage, string>; tickFmt?: (d: string) => string }) {
+  const order: SleepStage[] = ['deep', 'light', 'rem', 'awake'];
+  const h = (m: number) => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}`;
+  const max = Math.max(0, ...data.map((d) => order.reduce((a, k) => a + (d[k] ?? 0), 0)));
+  const top = Math.max(480, Math.ceil(max / 120) * 120);
+  const ticks = Array.from({ length: top / 120 + 1 }, (_, i) => i * 120);
+  return (
+    <div className="h-44 w-full">
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -18 }}>
+          <XAxis dataKey="day" {...axis} tickFormatter={tickFmt ?? fmtDayShort} interval="preserveStartEnd" minTickGap={8} />
+          <YAxis {...axis} width={44} domain={[0, top]} ticks={ticks} tickFormatter={(v: number) => `${v / 60}h`} />
+          <Tooltip
+            cursor={{ fill: '#ffffff', fillOpacity: 0.03 }}
+            content={({ active, payload, label }) => {
+              const p = payload?.[0]?.payload as StageNight | undefined;
+              if (!active || !p || p.deep == null) return null;
+              return (
+                <div className="rounded-lg border border-white/10 bg-ink-800 px-3 py-2 text-[12px] shadow-xl">
+                  <p className="text-mist-500">{label ? fmtDayShort(String(label)) : ''}</p>
+                  {order.map((k) => (
+                    <p key={k} className="mt-0.5 flex justify-between gap-4">
+                      <span style={{ color: colors[k] }}>{labels[k]}</span>
+                      <span className="numeral text-mist-100">{h(p[k] ?? 0)}</span>
+                    </p>
+                  ))}
+                </div>
+              );
+            }}
+          />
+          {order.map((k, i) => (
+            <Bar key={k} dataKey={k} stackId="s" fill={colors[k]} maxBarSize={22} isAnimationActive={false} radius={i === order.length - 1 ? [3, 3, 0, 0] : undefined} />
+          ))}
+        </BarChart>
       </ResponsiveContainer>
     </div>
   );
