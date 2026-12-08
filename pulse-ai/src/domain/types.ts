@@ -102,10 +102,14 @@ export interface Activity {
 export interface StepCount {
   id: string;
   deviceId: string | null;
-  /** Início do intervalo (o H59 entrega intervalos de 15 min). */
+  /** Início do intervalo (o H59 entrega blocos de 1 h). */
   startAt: ISODateTime;
   intervalMinutes: number;
   steps: number;
+  /** Energia do intervalo calculada pelo algoritmo do dispositivo (kcal); null se não informada. */
+  energyKcal?: number | null;
+  /** Distância do intervalo estimada pelo dispositivo (m). */
+  distanceM?: number | null;
   source: DataSource;
 }
 

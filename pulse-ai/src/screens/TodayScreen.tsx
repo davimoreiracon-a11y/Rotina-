@@ -3,15 +3,16 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { ScreenFrame, datasetIsEmpty } from './common';
 import { MetricRow, Section } from '../ui/primitives';
-import { RecoveryGauge, Sparkline } from '../ui/visuals';
-import { RECOVERY_BAND_LABEL } from '../intelligence/recovery';
+import { RingStat, Sparkline } from '../ui/visuals';
+import { RECOVERY_BAND_LABEL, type RecoveryResult } from '../intelligence/recovery';
+import type { Analysis } from '../intelligence/analyze';
 import type { Baseline } from '../intelligence/baseline';
 import { sleepDuration } from '../metrics/sleep';
 import { flagHeartRate } from '../metrics/heartRate';
 import { dayKey } from '../metrics/time';
 import { ACTIVITY_LABEL } from '../domain/types';
 import { fmtClock, fmtDuration, fmtInt } from '../lib/format';
-import { round } from '../metrics/stats';
+import { mean, round } from '../metrics/stats';
 
 /** Texto curto comparando um valor com a linha de base pessoal. */
 export function vsBaseline(value: number, b: Baseline, fmt: (v: number) => string = (v) => `${round(v)} ${b.unit}`) {
@@ -36,18 +37,12 @@ export default function TodayScreen() {
         const top = a.insights.filter((i) => i.kind === 'observation').slice(0, 2);
         return (
           <>
-            <div className="px-5 pt-2">
-              <RecoveryGauge
-                score={rec.status === 'scored' ? rec.score : null}
-                caption={rec.status === 'scored' ? RECOVERY_BAND_LABEL[rec.band] : 'Dados insuficientes'}
-              />
-              <div className="mx-auto mt-1 max-w-[34ch] text-center">
-                <p className="text-[12px] text-mist-500">Recuperação · índice experimental do Pulse AI, não é uma medida clínica.</p>
-                {rec.status === 'insufficient_data' && <p className="mt-2 text-[13px] text-mist-400">{rec.missing[0]}</p>}
-                <button onClick={() => go('inteligencia')} className="tap mt-3 text-[13px] font-medium text-pulse-400">
-                  {rec.status === 'scored' ? 'Como este número foi calculado' : 'O que falta para calcular'}
-                </button>
-              </div>
+            <SummaryRings a={a} goal={data.profile?.preferences.sleepGoalMinutes ?? 480} go={go} />
+            <div className="mx-auto mt-4 max-w-[36ch] px-5 text-center">
+              {rec.status === 'insufficient_data' && <p className="text-[13px] text-mist-400">{rec.missing[0]}</p>}
+              <button onClick={() => go('inteligencia')} className="tap mt-1 text-[13px] font-medium text-pulse-400">
+                {rec.status === 'scored' ? 'Como a recuperação foi calculada' : 'O que falta para calcular a recuperação'}
+              </button>
             </div>
 
             <Section label="Sinais de hoje">
@@ -81,6 +76,14 @@ export default function TodayScreen() {
                 value={stepsToday ? fmtInt(stepsToday.steps) : '—'}
                 tone={stepsToday ? 'neutral' : 'muted'}
                 context={stepsToday ? 'Acumulado desde a meia-noite' : 'Sem contagem de passos hoje'}
+                onClick={() => go('atividade')}
+              />
+              <MetricRow
+                label="Calorias"
+                value={stepsToday?.deviceEnergyKcal != null ? fmtInt(stepsToday.deviceEnergyKcal) : '—'}
+                unit={stepsToday?.deviceEnergyKcal != null ? 'kcal' : undefined}
+                tone={stepsToday?.deviceEnergyKcal != null ? 'neutral' : 'muted'}
+                context={stepsToday?.deviceEnergyKcal != null ? 'Calculadas pela pulseira · acumulado desde a meia-noite' : 'A pulseira ainda não enviou calorias hoje'}
                 onClick={() => go('atividade')}
               />
               <MetricRow
@@ -139,5 +142,68 @@ function HeartToday({ today, tz, samples, summary }: { today: string; tz: string
       </div>
       {summary.discarded > 0 && <p className="mt-2 text-[12px] text-mist-600">{summary.discarded} leitura(s) inconsistente(s) desconsiderada(s).</p>}
     </Section>
+  );
+}
+
+const RECOVERY_COLOR: Record<'above' | 'near' | 'below', string> = { above: '#3dba78', near: '#e3b65f', below: '#e07a6f' };
+const SLEEP_COLOR = '#7fa8e0';
+const ENERGY_COLOR = '#e8925a';
+
+/** Média de calorias da pulseira nos dias anteriores (até 28), ou null com menos de 3 dias. */
+export function energyReference(a: Pick<Analysis, 'steps' | 'today'>): number | null {
+  const past = a.steps.filter((d) => d.day < a.today && d.deviceEnergyKcal != null).slice(-28);
+  return past.length >= 3 ? mean(past.map((d) => d.deviceEnergyKcal!)) : null;
+}
+
+function recoveryCaption(rec: RecoveryResult, a: Analysis) {
+  if (rec.status === 'scored') return RECOVERY_BAND_LABEL[rec.band];
+  const b = a.baselines.hrv;
+  return b.status === 'established' ? 'Dados de hoje insuficientes' : `Aprendendo · ${b.nDays}/${b.requiredDays} dias`;
+}
+
+/** Topo da tela Hoje: Sono · Recuperação · Calorias. */
+function SummaryRings({ a, goal, go }: { a: Analysis; goal: number; go: ReturnType<typeof useNav>['go'] }) {
+  const rec = a.recovery;
+  const night = a.nights.find((n) => n.day === a.today);
+  const slept = night ? sleepDuration(night) : null;
+  const sleepPct = slept !== null && goal > 0 ? Math.round((slept / goal) * 100) : null;
+  const kcal = a.steps.find((s) => s.day === a.today)?.deviceEnergyKcal ?? null;
+  const ref = energyReference(a);
+  return (
+    <div className="px-4 pt-3">
+      <div className="flex items-start justify-between gap-2">
+        <RingStat
+          label="Sono"
+          value={sleepPct !== null ? `${Math.min(sleepPct, 999)}%` : '—'}
+          fraction={sleepPct !== null ? sleepPct / 100 : null}
+          color={SLEEP_COLOR}
+          caption={slept !== null ? `${fmtDuration(slept)} de ${fmtDuration(goal)}` : 'Nenhuma noite registrada'}
+          ariaLabel={slept !== null ? `Sono: ${fmtDuration(slept)}, ${sleepPct}% da sua meta` : 'Sono: nenhuma noite registrada'}
+          onClick={() => go('sono')}
+        />
+        <RingStat
+          label="Recuperação"
+          value={rec.status === 'scored' ? String(rec.score) : '—'}
+          fraction={rec.status === 'scored' ? rec.score / 100 : null}
+          color={rec.status === 'scored' ? RECOVERY_COLOR[rec.band] : '#3dba78'}
+          caption={recoveryCaption(rec, a)}
+          ariaLabel={rec.status === 'scored' ? `Índice experimental de recuperação: ${rec.score} de 100` : 'Recuperação: dados insuficientes'}
+          onClick={() => go('inteligencia')}
+        />
+        <RingStat
+          label="Calorias"
+          value={kcal !== null ? fmtInt(kcal) : '—'}
+          unit={kcal !== null ? 'kcal' : undefined}
+          fraction={kcal !== null ? (ref ? kcal / ref : 0) : null}
+          color={ENERGY_COLOR}
+          caption={kcal === null ? 'Sem dados da pulseira hoje' : ref ? `${Math.round((kcal / ref) * 100)}% da sua média` : 'Média após 3 dias'}
+          ariaLabel={kcal !== null ? `Calorias: ${kcal} kcal hoje, calculadas pela pulseira` : 'Calorias: sem dados da pulseira hoje'}
+          onClick={() => go('atividade')}
+        />
+      </div>
+      <p className="mx-auto mt-4 max-w-[40ch] text-center text-[11px] leading-snug text-mist-600">
+        Sono em % da sua meta · recuperação é um índice experimental do Pulse AI · calorias calculadas pela pulseira. Nenhum deles é medida clínica.
+      </p>
+    </div>
   );
 }

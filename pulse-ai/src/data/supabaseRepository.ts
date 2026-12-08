@@ -52,7 +52,8 @@ export class SupabaseRepository implements HealthRepository {
       this.all('sleep_sessions', 'id,device_id,start_at,end_at,source,collection_method', 'end_at', since),
       this.all('sleep_stages', 'id,session_id,stage,start_at,end_at', 'start_at', since),
       this.all('activities', 'id,device_id,activity_type,start_at,end_at,avg_heart_rate,max_heart_rate,distance_m,perceived_exertion,notes,source', 'start_at', since),
-      this.all('step_counts', 'id,device_id,start_at,interval_minutes,steps,source', 'start_at', since),
+      // '*': funciona antes e depois da migração 20261208000003 (energy_kcal, distance_m)
+      this.all('step_counts', '*', 'start_at', since),
     ]);
     const stagesBySession = new Map<string, SleepSession['stages']>();
     for (const s of stages) {
@@ -66,7 +67,7 @@ export class SupabaseRepository implements HealthRepository {
       oxygen: ox.map((r) => ({ id: r.id as string, deviceId: r.device_id as string | null, measuredAt: r.measured_at as string, percent: Number(r.value), minPercent: num(r.value_min), maxPercent: num(r.value_max), aggregation: r.aggregation as never, source: r.source as never, method: r.collection_method as never, quality: r.quality as never })),
       sleep: sleep.map((r) => ({ id: r.id as string, deviceId: r.device_id as string | null, startAt: r.start_at as string, endAt: r.end_at as string, source: r.source as never, method: r.collection_method as never, stages: stagesBySession.get(r.id as string) ?? [] })),
       activities: acts.map((r) => this.mapActivity(r)),
-      steps: steps.map((r) => ({ id: r.id as string, deviceId: r.device_id as string | null, startAt: r.start_at as string, intervalMinutes: Number(r.interval_minutes), steps: Number(r.steps), source: r.source as never })),
+      steps: steps.map((r) => ({ id: r.id as string, deviceId: r.device_id as string | null, startAt: r.start_at as string, intervalMinutes: Number(r.interval_minutes), steps: Number(r.steps), energyKcal: r.energy_kcal == null ? null : Number(r.energy_kcal), distanceM: r.distance_m == null ? null : Number(r.distance_m), source: r.source as never })),
     };
   }
 

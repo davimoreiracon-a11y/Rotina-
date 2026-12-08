@@ -5,7 +5,7 @@ import { dailyHeartRate, flagHeartRate, restingHeartRate } from './heartRate';
 import { dailyHrv, primaryHrvMetric } from './hrv';
 import { sleepNights, sleepRegularity } from './sleep';
 import { dailyOxygen } from './oxygen';
-import { activityEnergy, activityLoad } from './activity';
+import { activityEnergy, activityLoad, dailySteps } from './activity';
 import { dayKey, minuteOfDay } from './time';
 
 const TZ = 'America/Sao_Paulo'; // UTC−3, sem horário de verão
@@ -165,5 +165,17 @@ describe('calorias estimadas (Keytel et al., 2005)', () => {
     const r = activityEnergy(30, 72, { restingHr: null, age: 30, weightKg: 70, sex: 'male' });
     expect(r.energy).toBeNull();
     expect(r.reason).toContain('fora da faixa');
+  });
+});
+
+describe('calorias da pulseira por dia', () => {
+  const s = (startAt: string, steps: number, energyKcal?: number | null) => ({ id: startAt, deviceId: 'd', startAt, intervalMinutes: 60, steps, energyKcal, source: 'device_history' as const });
+  it('soma a energia por dia local e não inventa zero quando ausente', () => {
+    const days = dailySteps(
+      [s('2026-12-07T13:00:00Z', 462, 19.55), s('2026-12-07T14:00:00Z', 364, 15.4), s('2026-12-08T13:00:00Z', 10, null), s('2026-12-08T02:30:00Z', 5, 0.3)],
+      'America/Sao_Paulo',
+    );
+    expect(days.find((d) => d.day === '2026-12-07')).toMatchObject({ steps: 831, deviceEnergyKcal: 35, energyIntervals: 3 });
+    expect(days.find((d) => d.day === '2026-12-08')).toMatchObject({ steps: 10, deviceEnergyKcal: null, energyIntervals: 0 });
   });
 });

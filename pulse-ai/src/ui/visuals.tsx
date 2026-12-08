@@ -104,3 +104,62 @@ export function Progress({ value, max }: { value: number; max: number }) {
     </div>
   );
 }
+
+/**
+ * Anel de resumo da tela Hoje (Sono · Recuperação · Calorias). SVG puro.
+ * `fraction` null = sem dado (só o trilho aparece).
+ */
+export const RingStat = memo(function RingStat({
+  label,
+  value,
+  unit,
+  fraction,
+  color,
+  caption,
+  ariaLabel,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  fraction: number | null;
+  color: string;
+  caption: string;
+  ariaLabel: string;
+  onClick?: () => void;
+}) {
+  const r = 42;
+  const c = 2 * Math.PI * r;
+  const f = fraction === null ? 0 : Math.max(0, Math.min(1, fraction));
+  const empty = fraction === null;
+  return (
+    <button onClick={onClick} className="tap flex min-w-0 flex-1 flex-col items-center" aria-label={ariaLabel}>
+      <div className="relative aspect-square w-full max-w-[112px]">
+        <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
+          <circle cx="50" cy="50" r={r} fill="none" stroke="#1b1f20" strokeWidth="7" />
+          {!empty && f > 0 && (
+            <circle
+              cx="50"
+              cy="50"
+              r={r}
+              fill="none"
+              stroke={color}
+              strokeWidth="7"
+              strokeLinecap="round"
+              strokeDasharray={`${c * f} ${c}`}
+              style={{ transition: 'stroke-dasharray 900ms cubic-bezier(.2,.7,.2,1)' }}
+            />
+          )}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className={`numeral text-[26px] font-light leading-none ${empty ? 'text-mist-600' : 'text-mist-100'}`}>{value}</span>
+          {unit && <span className="mt-1 text-[11px] text-mist-500">{unit}</span>}
+        </div>
+      </div>
+      <span className="label mt-2.5" style={{ color: empty ? undefined : color }}>
+        {label}
+      </span>
+      <span className="mt-1 max-w-[13ch] text-center text-[11px] leading-tight text-mist-500">{caption}</span>
+    </button>
+  );
+});
