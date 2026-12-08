@@ -24,8 +24,13 @@ from . import ingest
 
 def load_env(path: Path) -> None:
     if not path.exists():
-        return
-    for line in path.read_text(encoding="utf-8").splitlines():
+        # O Bloco de Notas às vezes salva ".env" como ".env.txt".
+        alt = path.with_name(path.name + ".txt")
+        if not alt.exists():
+            return
+        path = alt
+    # utf-8-sig: aceita arquivos salvos com BOM pelo Bloco de Notas.
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
@@ -35,7 +40,14 @@ def load_env(path: Path) -> None:
 def env(name: str, required: bool = True) -> str | None:
     v = os.environ.get(name) or None
     if required and not v:
-        sys.exit(f"Variável {name} não definida (veja .env.example).")
+        here = Path.cwd()
+        if not (here / ".env").exists() and not (here / ".env.txt").exists():
+            hint = f"não existe arquivo .env na pasta {here}"
+        elif name in os.environ:
+            hint = "a linha existe no .env, mas está vazia depois do ="
+        else:
+            hint = "a linha não foi encontrada no .env"
+        sys.exit(f"Variável {name} não definida: {hint} (veja .env.example).")
     return v
 
 
