@@ -201,7 +201,10 @@ class H59Adapter:
                 # O valor é entregue pronto pelo firmware; o método (RMSSD/SDNN/…) NÃO é declarado.
                 batch["hrv"].append({"measured_at": _iso(s.at), "value": s.value, "metric": "vendor_unspecified", "collection_method": "device_algorithm"})
             for st in P.parse_steps(await self._uart_request(P.CMD_STEPS_HISTORY, P.steps_history_request(d), ctx), self.tz):
-                batch["steps"].append({"start_at": _iso(st.start), "interval_minutes": st.interval_minutes, "steps": st.steps, "collection_method": "accelerometer"})
+                batch["steps"].append({"start_at": _iso(st.start), "interval_minutes": st.interval_minutes, "steps": st.steps,
+                                       # energia do algoritmo da pulseira: unidade bruta 0,01 kcal (conferido com o app oficial)
+                                       "energy_kcal": round(st.calories_raw / 100, 2), "distance_m": st.distance_m,
+                                       "collection_method": "accelerometer"})
 
         if self.enable_bc and self.state.status == "connected":
             await self._read_bc(batch, today, days)

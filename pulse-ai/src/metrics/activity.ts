@@ -149,10 +149,25 @@ export interface DailySteps {
   day: DayKey;
   steps: number;
   intervals: number;
+  /** Soma da energia calculada pela pulseira (kcal); null quando nenhum intervalo do dia a informou. */
+  deviceEnergyKcal: number | null;
+  /** Intervalos do dia que trouxeram energia (para indicar cobertura parcial). */
+  energyIntervals: number;
 }
+
+export const DEVICE_ENERGY_LABEL = 'Calculadas pelo algoritmo da pulseira (passos e movimento). Não é uma medida clínica.';
 
 export function dailySteps(steps: readonly StepCount[], tz: string): DailySteps[] {
   return [...groupByDay(steps, (s) => s.startAt, tz)]
-    .map(([day, xs]) => ({ day, steps: xs.reduce((a, s) => a + Math.max(0, s.steps), 0), intervals: xs.length }))
+    .map(([day, xs]) => {
+      const withEnergy = xs.filter((s) => s.energyKcal != null && s.energyKcal >= 0);
+      return {
+        day,
+        steps: xs.reduce((a, s) => a + Math.max(0, s.steps), 0),
+        intervals: xs.length,
+        deviceEnergyKcal: withEnergy.length ? Math.round(withEnergy.reduce((a, s) => a + s.energyKcal!, 0)) : null,
+        energyIntervals: withEnergy.length,
+      };
+    })
     .sort((a, b) => a.day.localeCompare(b.day));
 }

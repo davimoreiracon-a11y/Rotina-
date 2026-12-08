@@ -142,7 +142,10 @@ const ctrl = (body) => fetch('http://127.0.0.1:54321/__control', { method: 'POST
     await step('com dados reais: sem pontuação de recuperação por falta de histórico', async () => {
       await ctrl({ withData: true });
       await p.reload();
-      await p.getByText('Dados insuficientes').waitFor();
+      await p.getByRole('button', { name: 'Recuperação: dados insuficientes' }).waitFor();
+      await p.getByText(/Aprendendo · \d+\/14 dias/).first().waitFor();
+      await p.getByRole('button', { name: /^Sono: / }).waitFor();
+      await p.getByRole('button', { name: /^Calorias: / }).waitFor();
       await nav(p, 'Atividade');
       await p.getByText('Boxe', { exact: true }).first().waitFor();
     });

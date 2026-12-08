@@ -110,7 +110,8 @@ export function generateDemoDataset(days = 60, now = new Date()): Dataset {
       const ts = day.getTime() + q * 900_000;
       if (ts > now.getTime()) break;
       const steps = r() < 0.4 ? 0 : Math.round(r() * 450 + (q % 16 === 0 ? 900 : 0));
-      if (steps) d.steps.push({ id: nid(), ...base, startAt: new Date(ts).toISOString(), intervalMinutes: 15, steps });
+      // energia ~0,043 kcal/passo: proporção observada na H59 real (672,9 kcal / 15.508 passos)
+      if (steps) d.steps.push({ id: nid(), ...base, startAt: new Date(ts).toISOString(), intervalMinutes: 15, steps, energyKcal: Math.round(steps * 4.3) / 100 });
     }
 
     const plan = PLAN[dow];
