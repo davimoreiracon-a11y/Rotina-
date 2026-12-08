@@ -13,7 +13,8 @@ reset role;
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000003"}', false);
 select t.eq((select count(*) from public.heart_rate_measurements), 9, 'FC do adaptador gravada');
-select t.eq((select count(*) from public.hrv_measurements where metric = 'vendor_unspecified'), 13, 'HRV gravada como método do fabricante');
+-- 12, não 13: no bloco 1 o 1º byte não é medição (confirmado na pulseira real, parser h59-0.2.0)
+select t.eq((select count(*) from public.hrv_measurements where metric = 'vendor_unspecified'), 12, 'HRV gravada como método do fabricante');
 select t.eq((select count(*) from public.sleep_stages), 4, 'estágios do sono gravados');
 select t.eq((select count(*) from public.sleep_sessions where end_at - start_at = interval '430 minutes'), 1, 'sono que cruza a meia-noite com duração correta');
 reset role;
