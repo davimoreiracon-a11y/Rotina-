@@ -9,7 +9,7 @@ import { fmtDayShort, fmtWeekday } from '../lib/format';
  * Envoltório comum: cabeçalho + estados de carregamento, erro e vazio.
  * `children` só é chamado quando há análise pronta.
  */
-export function ScreenFrame({ title, children, isEmpty }: { title: string; children: (a: Analysis) => ReactNode; isEmpty?: (a: Analysis) => boolean }) {
+export function ScreenFrame({ title, children, isEmpty, emptyAction }: { title: string; children: (a: Analysis) => ReactNode; isEmpty?: (a: Analysis) => boolean; emptyAction?: ReactNode }) {
   const { data, analysis, refresh } = useApp();
   const { openProfile } = useNav();
   const eyebrow = analysis ? `${fmtWeekday(analysis.today)}, ${fmtDayShort(analysis.today)}` : 'Pulse AI';
@@ -21,7 +21,10 @@ export function ScreenFrame({ title, children, isEmpty }: { title: string; child
       ) : !analysis ? (
         <ScreenSkeleton />
       ) : isEmpty?.(analysis) ? (
-        <NoDataYet />
+        <>
+          <NoDataYet />
+          {emptyAction && <div className="px-5 pt-3">{emptyAction}</div>}
+        </>
       ) : (
         children(analysis)
       )}

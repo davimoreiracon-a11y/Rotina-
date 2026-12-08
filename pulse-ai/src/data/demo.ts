@@ -174,6 +174,20 @@ export class DemoRepository implements HealthRepository {
   async deleteActivity(id: string) {
     if (this.data) this.data = { ...this.data, activities: this.data.activities.filter((x) => x.id !== id) };
   }
+  async addManualHeartRate(input: { measuredAt: string; bpm: number }) {
+    const d = await this.loadDataset();
+    const m: HeartRateMeasurement = { id: `demo-hr-${Date.now()}`, deviceId: null, measuredAt: input.measuredAt, bpm: input.bpm, source: 'demo', method: 'user_entry' };
+    this.data = { ...d, heartRate: [...d.heartRate, m].sort((a, b) => a.measuredAt.localeCompare(b.measuredAt)) };
+  }
+  async addManualSleep(input: { startAt: string; endAt: string }) {
+    const d = await this.loadDataset();
+    const s: SleepSession = { id: `demo-sleep-${Date.now()}`, deviceId: null, startAt: input.startAt, endAt: input.endAt, source: 'demo', method: 'user_entry', stages: [] };
+    this.data = { ...d, sleep: [...d.sleep, s].sort((a, b) => a.startAt.localeCompare(b.startAt)) };
+  }
+  async deleteManual(kind: 'heart_rate' | 'sleep', id: string) {
+    if (!this.data) return;
+    this.data = kind === 'heart_rate' ? { ...this.data, heartRate: this.data.heartRate.filter((x) => x.id !== id) } : { ...this.data, sleep: this.data.sleep.filter((x) => x.id !== id) };
+  }
   async registerDevice(): Promise<IngestTokenResult> {
     throw new Error('Na demonstração não é possível cadastrar dispositivos.');
   }

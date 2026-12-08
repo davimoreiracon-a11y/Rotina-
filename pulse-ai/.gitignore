@@ -8,3 +8,5 @@ __pycache__
 helper/.env
 helper/ultimo_lote.json
 *.tsbuildinfo
+helper/ultimo_resultado.txt
+helper/sincronizacao.log

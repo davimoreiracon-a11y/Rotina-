@@ -21,11 +21,20 @@ const FLAG_LABEL: Record<HrFlag | 'invalid' | 'suspect_low', string> = {
   suspect_low: 'leitura baixa suspeita',
 };
 
+import { ManualHeartRateSheet, RegisterButton } from './ManualEntry';
+
 export default function HealthScreen() {
   const [metric, setMetric] = useState<Metric>('fc');
   const [period, setPeriod] = useState<'14' | '30'>('30');
+  const [adding, setAdding] = useState(false);
   return (
-    <ScreenFrame title="Saúde" isEmpty={(a) => a.hr.length === 0 && a.hrv.length === 0 && a.oxygen.length === 0}>
+    <>
+    <ManualHeartRateSheet open={adding} onClose={() => setAdding(false)} />
+    <ScreenFrame
+      title="Saúde"
+      isEmpty={(a) => a.hr.length === 0 && a.hrv.length === 0 && a.oxygen.length === 0}
+      emptyAction={<RegisterButton label="Registrar frequência cardíaca manualmente" onClick={() => setAdding(true)} />}
+    >
       {(a) => (
         <>
           <div className="space-y-3 px-5">
@@ -44,10 +53,11 @@ export default function HealthScreen() {
           {metric === 'fc' && <HeartPanel a={a} days={Number(period)} />}
           {metric === 'hrv' && <HrvPanel a={a} days={Number(period)} />}
           {metric === 'spo2' && <OxygenPanel a={a} days={Number(period)} />}
-          <RecentReadings a={a} metric={metric} />
+          <RecentReadings a={a} metric={metric} onAdd={metric === 'fc' ? () => setAdding(true) : undefined} />
         </>
       )}
     </ScreenFrame>
+    </>
   );
 }
 
@@ -176,7 +186,7 @@ function compressHours(h: number[]) {
   return out.join(', ');
 }
 
-function RecentReadings({ a, metric }: { a: Analysis; metric: Metric }) {
+function RecentReadings({ a, metric, onAdd }: { a: Analysis; metric: Metric; onAdd?: () => void }) {
   const { data } = useApp();
   const rows = useMemo(() => {
     const ds = data.dataset;
@@ -196,7 +206,7 @@ function RecentReadings({ a, metric }: { a: Analysis; metric: Metric }) {
     }));
   }, [data.dataset, metric, a.hrvMetric]);
   return (
-    <Section label="Medições recentes" aside={<span className="text-[12px] text-mist-500">origem · horário</span>}>
+    <Section label="Medições recentes" aside={onAdd ? <RegisterButton onClick={onAdd} /> : <span className="text-[12px] text-mist-500">origem · horário</span>}>
       {rows.length === 0 ? (
         <EmptyState title="Sem medições" />
       ) : (

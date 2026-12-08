@@ -39,3 +39,9 @@ export const fmtInt = (n: number) => new Intl.NumberFormat('pt-BR').format(Math.
 export const signed = (n: number, unit = '') => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n)}${unit}`;
 
 export const fmtDec = (n: number, digits = 1) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: digits }).format(n);
+
+/** Valor para <input type="datetime-local"> no fuso do aparelho. */
+export function localInputValue(d: Date) {
+  const off = d.getTimezoneOffset();
+  return new Date(d.getTime() - off * 60_000).toISOString().slice(0, 16);
+}

@@ -4,7 +4,7 @@ const http = require('http');
 const USER = { id: 'aaaaaaaa-0000-0000-0000-000000000001', email: 'teste@pulse.local', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = () => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
-const state = { withData: true, activities: [], requests: [] };
+const state = { withData: true, activities: [], requests: [], manual: { heart_rate_measurements: [], sleep_sessions: [] }, posts: [] };
 const now = Date.now();
 state.activities = [
   { id: 'a1', device_id: null, activity_type: 'boxing', start_at: new Date(now - 26 * 3600e3).toISOString(), end_at: new Date(now - 25 * 3600e3).toISOString(), avg_heart_rate: null, max_heart_rate: null, distance_m: null, perceived_exertion: 8, notes: null, source: 'manual' },
@@ -42,6 +42,22 @@ http.createServer((req, res) => {
     }
     if (table === 'activities' && req.method === 'DELETE') { state.activities = []; return send(res, 204); }
     if (table === 'activities') return send(res, 200, state.withData ? state.activities : []);
+    if (table in state.manual) {
+      const rows = state.manual[table];
+      if (req.method === 'POST') {
+        const body = JSON.parse(raw);
+        state.posts.push({ table, body });
+        rows.push({ id: table[0] + rows.length, device_id: null, quality: null, ...body });
+        return send(res, 201);
+      }
+      if (req.method === 'DELETE') {
+        const id = url.searchParams.get('id')?.replace('eq.', '');
+        state.manual[table] = rows.filter((r) => r.id !== id);
+        return send(res, 204);
+      }
+      return send(res, 200, state.withData ? rows : []);
+    }
+    if (url.pathname === '/__posts') return send(res, 200, state.posts);
     if (table.startsWith('rpc/')) return send(res, 200, [{ device_id: 'd1', token: 'pulse_dev_' + '0'.repeat(64) }]);
     return send(res, 200, []);
   });
