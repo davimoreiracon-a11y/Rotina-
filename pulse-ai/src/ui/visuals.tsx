@@ -163,3 +163,28 @@ export const RingStat = memo(function RingStat({
     </button>
   );
 });
+
+const BAR_ORDER: SleepStage[] = ['deep', 'light', 'rem', 'awake'];
+
+/** Barra horizontal empilhada dos estágios de uma noite + legenda com minutos. */
+export const StageBar = memo(function StageBar({ minutes, fmt }: { minutes: Record<SleepStage, number>; fmt: (min: number) => string }) {
+  const total = BAR_ORDER.reduce((s, k) => s + minutes[k], 0) || 1;
+  return (
+    <div>
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-ink-700" role="img" aria-label={BAR_ORDER.map((k) => `${STAGE_LABEL[k]} ${fmt(minutes[k])}`).join(', ')}>
+        {BAR_ORDER.map((k) => (minutes[k] > 0 ? <span key={k} style={{ width: `${(minutes[k] / total) * 100}%`, background: STAGE_COLOR[k] }} /> : null))}
+      </div>
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        {BAR_ORDER.map((k) => (
+          <div key={k}>
+            <p className="flex items-center gap-1.5 text-[11px] text-mist-500">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: STAGE_COLOR[k] }} />
+              {STAGE_LABEL[k]}
+            </p>
+            <p className="numeral mt-1 text-[15px] text-mist-200">{fmt(minutes[k])}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+});

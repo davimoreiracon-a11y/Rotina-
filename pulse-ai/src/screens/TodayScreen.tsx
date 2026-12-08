@@ -3,17 +3,17 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/nav';
 import { ScreenFrame, datasetIsEmpty } from './common';
 import { MetricRow, Section } from '../ui/primitives';
-import { RingStat, Sparkline } from '../ui/visuals';
+import { RingStat, Sparkline, StageBar } from '../ui/visuals';
 import { RECOVERY_BAND_LABEL, type RecoveryResult } from '../intelligence/recovery';
 import type { Analysis } from '../intelligence/analyze';
 import { sleepPerformance } from '../intelligence/sleepNeed';
 import type { Baseline } from '../intelligence/baseline';
-import { sleepDuration } from '../metrics/sleep';
+import { sleepDuration, stageBreakdown } from '../metrics/sleep';
 import { flagHeartRate } from '../metrics/heartRate';
 import { dayKey } from '../metrics/time';
 import { ACTIVITY_LABEL } from '../domain/types';
 import { fmtClock, fmtDuration, fmtInt } from '../lib/format';
-import { mean, round } from '../metrics/stats';
+import { round } from '../metrics/stats';
 
 /** Texto curto comparando um valor com a linha de base pessoal. */
 export function vsBaseline(value: number, b: Baseline, fmt: (v: number) => string = (v) => `${round(v)} ${b.unit}`) {
@@ -45,6 +45,15 @@ export default function TodayScreen() {
                 {rec.status === 'scored' ? 'Como a recuperação foi calculada' : 'O que falta para calcular a recuperação'}
               </button>
             </div>
+
+            {night && stageBreakdown(night) && (
+              <Section label="Última noite" aside={<button onClick={() => go('sono')} className="tap text-[12px] font-medium text-pulse-400">Ver estudo do sono</button>}>
+                <StageBar minutes={night.stages!} fmt={fmtDuration} />
+                <p className="mt-3 text-[12px] text-mist-500">
+                  Profundo {stageBreakdown(night)!.share.deep}% · REM {stageBreakdown(night)!.share.rem}% · Leve {stageBreakdown(night)!.share.light}% do tempo dormindo
+                </p>
+              </Section>
+            )}
 
             <Section label="Sinais de hoje">
               <MetricRow
@@ -150,12 +159,6 @@ const RECOVERY_COLOR: Record<'above' | 'near' | 'below', string> = { above: '#3d
 const SLEEP_COLOR = '#7fa8e0';
 const ENERGY_COLOR = '#e8925a';
 
-/** Média de calorias da pulseira nos dias anteriores (até 28), ou null com menos de 3 dias. */
-export function energyReference(a: Pick<Analysis, 'steps' | 'today'>): number | null {
-  const past = a.steps.filter((d) => d.day < a.today && d.deviceEnergyKcal != null).slice(-28);
-  return past.length >= 3 ? mean(past.map((d) => d.deviceEnergyKcal!)) : null;
-}
-
 function recoveryCaption(rec: RecoveryResult, a: Analysis) {
   if (rec.status === 'scored') return RECOVERY_BAND_LABEL[rec.band];
   const b = a.baselines.hrv;
@@ -170,7 +173,6 @@ function SummaryRings({ a, go }: { a: Analysis; go: ReturnType<typeof useNav>['g
   const need = a.sleepNeed;
   const sleepPct = slept !== null ? sleepPerformance(slept, need) : null;
   const kcal = a.steps.find((s) => s.day === a.today)?.deviceEnergyKcal ?? null;
-  const ref = energyReference(a);
   return (
     <div className="px-4 pt-3">
       <div className="flex items-start justify-between gap-2">
@@ -196,9 +198,9 @@ function SummaryRings({ a, go }: { a: Analysis; go: ReturnType<typeof useNav>['g
           label="Calorias"
           value={kcal !== null ? fmtInt(kcal) : '—'}
           unit={kcal !== null ? 'kcal' : undefined}
-          fraction={kcal !== null ? (ref ? kcal / ref : 0) : null}
+          fraction={kcal !== null ? 1 : null}
           color={ENERGY_COLOR}
-          caption={kcal === null ? 'Sem dados da pulseira hoje' : ref ? `${Math.round((kcal / ref) * 100)}% da sua média` : 'Média após 3 dias'}
+          caption={kcal === null ? 'Sem dados da pulseira hoje' : 'Gastas hoje, desde 00h'}
           ariaLabel={kcal !== null ? `Calorias: ${kcal} kcal hoje, calculadas pela pulseira` : 'Calorias: sem dados da pulseira hoje'}
           onClick={() => go('atividade')}
         />

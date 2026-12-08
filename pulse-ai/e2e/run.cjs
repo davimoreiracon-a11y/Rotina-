@@ -67,6 +67,19 @@ const ctrl = (body) => fetch('http://127.0.0.1:54321/__control', { method: 'POST
       await p.getByText(/Todas as leituras do dia/).waitFor();
       assert.ok((await p.locator('.recharts-surface').count()) >= 1, 'gráfico ausente');
     });
+    await step('Sono: estágios da noite, estudo semanal/mensal e calorias diárias', async () => {
+      await nav(p, 'Hoje');
+      await p.getByText('Última noite', { exact: true }).waitFor();
+      await p.getByText(/do tempo dormindo/).waitFor();
+      await p.getByText('Gastas hoje, desde 00h').waitFor();
+      await nav(p, 'Sono');
+      await p.getByText(/Típico: 13–23% do sono/).first().waitFor();
+      await p.getByText('Estágios · semana').waitFor();
+      await p.getByRole('tab', { name: 'Mensal' }).click();
+      await p.getByText('Estágios · mês').waitFor();
+      await nav(p, 'Atividade');
+      await p.getByText('Calorias por dia').waitFor();
+    });
     await step('Atividade: filtro por tipo', async () => {
       await nav(p, 'Atividade');
       await p.getByRole('heading', { name: 'Atividade', level: 1 }).waitFor();

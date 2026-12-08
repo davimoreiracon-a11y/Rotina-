@@ -5,7 +5,7 @@ import { EmptyState, MetricRow, Pill, Section, Sheet } from '../ui/primitives';
 import { DailyBars } from '../ui/charts';
 import { IconPlus } from '../ui/icons';
 import { ACTIVITY_LABEL, SOURCE_LABEL, type ActivityType } from '../domain/types';
-import { ENERGY_METHOD_LABEL, LOAD_METHOD_LABEL, type ActivitySummary } from '../metrics/activity';
+import { DEVICE_ENERGY_LABEL, ENERGY_METHOD_LABEL, LOAD_METHOD_LABEL, type ActivitySummary } from '../metrics/activity';
 import { addDays, dayRange } from '../metrics/time';
 import { fmtDayShort, fmtDec, fmtDuration, fmtInt, fmtTime, fmtWeekday, localInputValue } from '../lib/format';
 import type { Analysis } from '../intelligence/analyze';
@@ -21,6 +21,8 @@ export default function ActivityScreen() {
       {(a) => {
         const stepsBy = new Map(a.steps.map((s) => [s.day, s.steps]));
         const stepBars = dayRange(addDays(a.today, -6), a.today).map((d) => ({ day: d, value: stepsBy.get(d) ?? null }));
+        const kcalBy = new Map(a.steps.filter((s) => s.deviceEnergyKcal != null).map((s) => [s.day, s.deviceEnergyKcal!]));
+        const kcalBars = dayRange(addDays(a.today, -6), a.today).map((d) => ({ day: d, value: kcalBy.get(d) ?? null }));
         const list = a.activities.filter((x) => filter === 'all' || x.type === filter);
         const t = a.training;
         const groups = new Map<string, ActivitySummary[]>();
@@ -38,6 +40,36 @@ export default function ActivityScreen() {
                 <p className="mt-2 text-[13px] text-mist-500">A contagem de passos chega pelo dispositivo.</p>
               )}
             </section>
+
+            <Section label="Calorias por dia" aside={<span className="text-[12px] text-mist-500">calculadas pela pulseira</span>}>
+              <p className="numeral text-[40px] font-extralight leading-none">
+                {kcalBy.has(a.today) ? fmtInt(kcalBy.get(a.today)!) : '—'}
+                <span className="ml-1.5 text-[15px] text-mist-500">kcal hoje</span>
+              </p>
+              {kcalBy.size > 0 ? (
+                <>
+                  <div className="mt-5">
+                    <DailyBars data={kcalBars} unit="kcal" tickFmt={fmtWeekday} />
+                  </div>
+                  <ul className="mt-3">
+                    {[...kcalBars].reverse().filter((d) => d.value !== null).map((d) => (
+                      <li key={d.day} className="hairline flex items-center justify-between py-2.5 first:border-t-0">
+                        <span className="text-[14px] text-mist-300">
+                          {fmtWeekday(d.day)}, {fmtDayShort(d.day)}
+                          {d.day === a.today && <span className="text-mist-600"> · parcial</span>}
+                        </span>
+                        <span className="numeral text-[15px] text-mist-100">
+                          {fmtInt(d.value!)} <span className="text-[12px] text-mist-500">kcal</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="mt-2 text-[13px] text-mist-500">As calorias chegam pela pulseira na sincronização.</p>
+              )}
+              <p className="mt-2 text-[12px] leading-relaxed text-mist-600">{DEVICE_ENERGY_LABEL}</p>
+            </Section>
 
             <Section label="Últimos 7 dias">
               <MetricRow
