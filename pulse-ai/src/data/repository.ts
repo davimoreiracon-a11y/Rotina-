@@ -29,6 +29,10 @@ export interface HealthRepository {
   listSyncLogs(limit: number): Promise<SyncLog[]>;
   addActivity(a: NewActivity): Promise<Activity>;
   deleteActivity(id: string): Promise<void>;
+  /** Registro manual (origem 'manual', método 'user_entry'): nunca se passa por medição do dispositivo. */
+  addManualHeartRate(input: { measuredAt: string; bpm: number }): Promise<void>;
+  addManualSleep(input: { startAt: string; endAt: string }): Promise<void>;
+  deleteManual(kind: 'heart_rate' | 'sleep', id: string): Promise<void>;
   registerDevice(input: { adapter: string; displayName: string }): Promise<IngestTokenResult>;
   /** Persiste resultados processados (rastreabilidade). Opcional: a demonstração não grava nada. */
   saveAnalysis?(a: Analysis): Promise<void>;

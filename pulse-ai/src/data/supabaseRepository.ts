@@ -20,6 +20,7 @@ function toError(e: { message?: string; code?: string } | null): RepositoryError
   if (/fetch|network|Failed to fetch/i.test(msg)) return new RepositoryError('Sem conexão com o servidor.', 'network');
   if (e?.code === 'PGRST301' || /JWT|auth/i.test(msg)) return new RepositoryError('Sessão expirada. Entre novamente.', 'auth');
   if (e?.code === '23514' || e?.code === '22P02') return new RepositoryError('Dados inválidos.', 'validation');
+  if (e?.code === '23505') return new RepositoryError('Já existe um registro nesse mesmo horário.', 'validation');
   return new RepositoryError(msg, 'unknown');
 }
 
@@ -146,6 +147,27 @@ export class SupabaseRepository implements HealthRepository {
 
   async deleteActivity(id: string) {
     const { error } = await this.db.from('activities').delete().eq('id', id);
+    if (error) throw toError(error);
+  }
+
+  async addManualHeartRate(input: { measuredAt: string; bpm: number }) {
+    const { error } = await this.db
+      .from('heart_rate_measurements')
+      .insert({ measured_at: input.measuredAt, value: input.bpm, source: 'manual', collection_method: 'user_entry' });
+    if (error) throw toError(error);
+  }
+
+  async addManualSleep(input: { startAt: string; endAt: string }) {
+    const { error } = await this.db
+      .from('sleep_sessions')
+      .insert({ start_at: input.startAt, end_at: input.endAt, stages_available: false, source: 'manual', collection_method: 'user_entry' });
+    if (error) throw toError(error);
+  }
+
+  async deleteManual(kind: 'heart_rate' | 'sleep', id: string) {
+    const table = kind === 'heart_rate' ? 'heart_rate_measurements' : 'sleep_sessions';
+    // Só registros manuais: dados do dispositivo não são apagados por esta tela.
+    const { error } = await this.db.from(table).delete().eq('id', id).eq('source', 'manual');
     if (error) throw toError(error);
   }
 

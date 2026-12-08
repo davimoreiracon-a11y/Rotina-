@@ -8,14 +8,18 @@ import { sleepDuration, summarizeSleep } from '../metrics/sleep';
 import { addDays, dayRange } from '../metrics/time';
 import { fmtClock, fmtDayShort, fmtDuration, fmtWeekday, signed } from '../lib/format';
 import type { SleepStage } from '../domain/types';
+import { ManualSleepSheet, RegisterButton } from './ManualEntry';
 
 const STAGES: SleepStage[] = ['awake', 'rem', 'light', 'deep'];
 
 export default function SleepScreen() {
   const { data } = useApp();
   const [period, setPeriod] = useState<'7' | '30'>('7');
+  const [adding, setAdding] = useState(false);
   return (
-    <ScreenFrame title="Sono" isEmpty={(a) => a.nights.length === 0}>
+    <>
+    <ManualSleepSheet open={adding} onClose={() => setAdding(false)} />
+    <ScreenFrame title="Sono" isEmpty={(a) => a.nights.length === 0} emptyAction={<RegisterButton label="Registrar sono manualmente" onClick={() => setAdding(true)} />}>
       {(a) => {
         const days = Number(period);
         const from = addDays(a.today, -(days - 1));
@@ -54,7 +58,9 @@ export default function SleepScreen() {
                     <p className="mt-4 text-[12px] leading-relaxed text-mist-600">Estágios estimados pelo algoritmo do dispositivo a partir de movimento e frequência cardíaca; não equivalem a uma polissonografia.</p>
                   </>
                 ) : (
-                  <p className="text-[13px] text-mist-500">O dispositivo não forneceu estágios para esta noite.</p>
+                  <p className="text-[13px] text-mist-500">
+                    {lastSession?.method === 'user_entry' ? 'Registro manual: sem estágios do sono.' : 'O dispositivo não forneceu estágios para esta noite.'}
+                  </p>
                 )}
               </div>
             </section>
@@ -106,7 +112,7 @@ export default function SleepScreen() {
               />
             </Section>
 
-            <Section label="Histórico">
+            <Section label="Histórico" aside={<RegisterButton onClick={() => setAdding(true)} />}>
               <ul>
                 {[...inPeriod].reverse().map((n) => (
                   <li key={n.sessionId} className="hairline flex items-center justify-between py-3 first:border-t-0">
@@ -124,5 +130,6 @@ export default function SleepScreen() {
         );
       }}
     </ScreenFrame>
+    </>
   );
 }

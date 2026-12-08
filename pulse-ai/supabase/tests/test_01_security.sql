@@ -47,6 +47,16 @@ insert into public.activities (activity_type, start_at, end_at, perceived_exerti
 insert into public.heart_rate_measurements (measured_at, value, source, collection_method)
   values (now() - interval '3 hours', 62, 'manual', 'user_entry');
 select t.eq((select count(*) from public.activities), 1, 'A grava atividade manual');
+-- Sono manual (tela "Registrar sono"): permitido, sem estágios; forjar origem de dispositivo é recusado
+insert into public.sleep_sessions (start_at, end_at, stages_available, source, collection_method)
+  values (now() - interval '9 hours', now() - interval '1 hour', false, 'manual', 'user_entry');
+select t.eq((select count(*) from public.sleep_sessions where source = 'manual'), 1, 'A grava sono manual');
+select t.expect_error($$insert into public.sleep_sessions (start_at, end_at, source, collection_method)
+  values (now() - interval '20 hours', now() - interval '12 hours', 'device_history', 'device_algorithm')$$, 'row-level security');
+select t.expect_error($$insert into public.sleep_sessions (start_at, end_at, source, collection_method)
+  values (now() - interval '2 hours', now() - interval '3 hours', 'manual', 'user_entry')$$, 'violates check constraint');
+delete from public.sleep_sessions where source = 'manual';
+select t.eq((select count(*) from public.sleep_sessions where source = 'manual'), 0, 'A exclui o próprio sono manual');
 
 -- Cliente NÃO pode forjar origem de dispositivo
 select t.expect_error($$insert into public.heart_rate_measurements (measured_at, value, source, collection_method)

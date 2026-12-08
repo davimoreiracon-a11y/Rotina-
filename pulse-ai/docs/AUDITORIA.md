@@ -49,6 +49,11 @@ contra uma simulação (e não contra o serviço real), isso está dito.
 - Adaptador H59 (código e protocolo testados sem hardware) e formato de lote validado pelo banco.
 - PWA: manifesto, ícones, telas de abertura, service worker, modo standalone, offline com dados sincronizados, limpeza no logout.
 
+### Adicionado em 08/12/2026 (testado)
+- Registro manual de FC (Saúde) e de sono (Sono), com validação, exclusão e origem "Registro manual": E2E (gravação com `source=manual`, `collection_method=user_entry`; sono sem estágios) e SQL (sono manual aceito, origem forjada recusada, horários invertidos recusados, exclusão).
+- Calorias estimadas por atividade (Keytel et al., 2005): testes unitários da equação, falta de dados e faixa de FC.
+- Atalhos `.bat` do serviço auxiliar no Windows: **não testados aqui** (sem Windows neste ambiente).
+
 ## 4. Pendente (não testado ou não implementado)
 | Item | Por quê / próximo passo |
 |---|---|
@@ -59,7 +64,6 @@ contra uma simulação (e não contra o serviço real), isso está dito.
 | Sessão no `localStorage` | Padrão do `supabase-js` em SPA; risco depende de XSS (mitigado pela CSP e por não haver HTML injetado). |
 | Exclusão de conta pelo app | O banco remove tudo em cascata (testado), mas não há botão; hoje exige o painel do Supabase. |
 | Edição de atividades | O banco permite; a interface só cria e exclui. |
-| Registro manual de FC/sono pela interface | Permitido pelo banco (RLS testado); sem tela ainda. |
 | Calorias da H59 | A pulseira envia um número de calorias a cada 15 min, mas a unidade não é confirmada (354 para 123 passos) e o app oficial não mostra calorias para comparar. Fica só no registro bruto. O Pulse AI mostra a **própria estimativa** por atividade (Keytel et al., 2005), identificada como estimativa. |
 | Leitura de estresse da H59 | Documentado no OpenH59, sem métrica correspondente no Pulse AI. |
 | Camada de linguagem (LLM) sobre os resultados | Não implementada. As análises atuais são modelos de texto sobre resultados determinísticos; uma LLM futura deve apenas reescrever esses resultados, nunca calcular. |

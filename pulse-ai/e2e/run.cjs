@@ -152,6 +152,52 @@ const ctrl = (body) => fetch('http://127.0.0.1:54321/__control', { method: 'POST
       await p.getByText('copie agora').waitFor();
       await p.keyboard.press('Escape');
     });
+    await step('registro manual de FC: validação, gravação como "manual" e exclusão', async () => {
+      await nav(p, 'Saúde');
+      await p.getByRole('button', { name: 'Registrar frequência cardíaca manualmente' }).click();
+      const sheet = p.getByRole('dialog', { name: 'Registrar frequência cardíaca' });
+      await sheet.getByLabel('Frequência cardíaca (bpm)').fill('300');
+      await sheet.getByRole('button', { name: 'Salvar' }).click();
+      await sheet.getByText('entre 30 e 220 bpm').waitFor();
+      await sheet.getByLabel('Frequência cardíaca (bpm)').fill('62');
+      await sheet.getByRole('button', { name: 'Salvar' }).click();
+      await sheet.waitFor({ state: 'detached' });
+      await p.getByText('Registro manual').first().waitFor();
+      const posts = await (await fetch('http://127.0.0.1:54321/__posts')).json();
+      const hr = posts.find((x) => x.table === 'heart_rate_measurements');
+      assert.equal(hr.body.source, 'manual');
+      assert.equal(hr.body.collection_method, 'user_entry');
+      assert.equal(hr.body.value, 62);
+      await p.getByRole('button', { name: 'Registrar', exact: true }).click();
+      const again = p.getByRole('dialog', { name: 'Registrar frequência cardíaca' });
+      await again.getByText('Seus registros manuais').waitFor();
+      await again.getByRole('button', { name: 'Excluir' }).click();
+      await again.getByText('Seus registros manuais').waitFor({ state: 'detached' });
+      await p.keyboard.press('Escape');
+    });
+    await step('registro manual de sono: horários validados, sem estágios inventados', async () => {
+      await nav(p, 'Sono');
+      await p.getByRole('button', { name: 'Registrar sono manualmente' }).click();
+      const sheet = p.getByRole('dialog', { name: 'Registrar sono' });
+      const [start, end, bad] = await p.evaluate(() => {
+        const f = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        const n = Date.now();
+        return [f(new Date(n - 9 * 3600e3)), f(new Date(n - 3600e3)), f(new Date(n - 10 * 3600e3))];
+      });
+      await sheet.getByLabel('Dormiu').fill(start);
+      await sheet.getByLabel('Acordou').fill(bad);
+      await sheet.getByRole('button', { name: 'Salvar' }).click();
+      await sheet.getByText('depois do horário de dormir').waitFor();
+      await sheet.getByLabel('Acordou').fill(end);
+      await sheet.getByRole('button', { name: 'Salvar' }).click();
+      await sheet.waitFor({ state: 'detached' });
+      await p.getByText('Registro manual: sem estágios do sono.').waitFor();
+      await p.getByText('8h', { exact: false }).first().waitFor();
+      const posts = await (await fetch('http://127.0.0.1:54321/__posts')).json();
+      const sl = posts.find((x) => x.table === 'sleep_sessions');
+      assert.equal(sl.body.source, 'manual');
+      assert.equal(sl.body.stages_available, false);
+    });
     await step('offline: reabre o app com dados já sincronizados (IndexedDB) e aviso de offline', async () => {
       await p.waitForFunction(() => navigator.serviceWorker.controller !== null || navigator.serviceWorker.ready.then(() => true), null, { timeout: 10000 });
       await p.reload(); // garante que o SW controla a página

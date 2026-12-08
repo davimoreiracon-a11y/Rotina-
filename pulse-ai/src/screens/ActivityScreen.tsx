@@ -7,7 +7,7 @@ import { IconPlus } from '../ui/icons';
 import { ACTIVITY_LABEL, SOURCE_LABEL, type ActivityType } from '../domain/types';
 import { ENERGY_METHOD_LABEL, LOAD_METHOD_LABEL, type ActivitySummary } from '../metrics/activity';
 import { addDays, dayRange } from '../metrics/time';
-import { fmtDayShort, fmtDec, fmtDuration, fmtInt, fmtTime, fmtWeekday } from '../lib/format';
+import { fmtDayShort, fmtDec, fmtDuration, fmtInt, fmtTime, fmtWeekday, localInputValue } from '../lib/format';
 import type { Analysis } from '../intelligence/analyze';
 
 const TYPES: ActivityType[] = ['boxing', 'strength', 'running', 'walking', 'other'];
@@ -173,10 +173,6 @@ function ActivityDetail({ a, activity, onClose }: { a: Analysis; activity: Activ
   );
 }
 
-function localInputValue(d: Date) {
-  const off = d.getTimezoneOffset();
-  return new Date(d.getTime() - off * 60_000).toISOString().slice(0, 16);
-}
 
 function AddActivitySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { repo, refresh } = useApp();
