@@ -16,6 +16,7 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
   const [birthYear, setBirthYear] = useState('');
   const [weight, setWeight] = useState('');
   const [sex, setSex] = useState<'' | 'male' | 'female'>('');
+  const [bandAccount, setBandAccount] = useState('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [devices, setDevices] = useState<Device[] | null>(null);
@@ -29,6 +30,7 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
     setBirthYear(profile.birthYear ? String(profile.birthYear) : '');
     setWeight(profile.preferences.bodyWeightKg != null ? String(profile.preferences.bodyWeightKg).replace('.', ',') : '');
     setSex(profile.preferences.sexForEstimates ?? '');
+    setBandAccount(profile.preferences.bandAccount ?? '');
     setMsg(null);
     setNewToken(null);
     if (repo) {
@@ -54,6 +56,7 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
           ...profile.preferences,
           bodyWeightKg: w === null ? null : Math.round(w * 10) / 10,
           sexForEstimates: sex || null,
+          bandAccount: bandAccount.trim().replace(/@.*$/, '') || null,
         },
       });
       setProfile(p);
@@ -106,6 +109,11 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
             </select>
           </label>
         </div>
+        <label className="block">
+          <span className="label">Usuário do QWatch Pro</span>
+          <input className="field mt-1.5" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={bandAccount} onChange={(e) => setBandAccount(e.target.value)} placeholder="parte antes do @ do seu e-mail" />
+          <span className="mt-1.5 block text-[12px] text-mist-600">Necessário para ler sono e oxigênio ao sincronizar pelo iPhone. Não é senha.</span>
+        </label>
         <p className="text-[11px] leading-relaxed text-mist-600">
           Ano de nascimento, peso e sexo são opcionais e usados só em estimativas: FC máxima (carga de treino) e calorias das atividades. Sem eles, essas estimativas não são calculadas.
         </p>

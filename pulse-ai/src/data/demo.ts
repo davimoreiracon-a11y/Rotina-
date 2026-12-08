@@ -13,7 +13,7 @@ import {
   type StepCount,
   type SyncLog,
 } from '../domain/types';
-import type { HealthRepository, IngestTokenResult, NewActivity } from './repository';
+import type { HealthRepository, IngestResult, IngestTokenResult, NewActivity } from './repository';
 
 /**
  * DADOS DE DEMONSTRAÇÃO.
@@ -191,6 +191,10 @@ export class DemoRepository implements HealthRepository {
   }
   async registerDevice(): Promise<IngestTokenResult> {
     throw new Error('Na demonstração não é possível cadastrar dispositivos.');
+  }
+
+  async ingestFromApp(): Promise<IngestResult> {
+    throw new Error('Na demonstração não é possível sincronizar a pulseira.');
   }
 }
 

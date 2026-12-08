@@ -153,6 +153,8 @@ export interface Preferences {
   bodyWeightKg: number | null;
   /** Sexo usado pela fórmula de calorias (Keytel et al., 2005, tem equações separadas). */
   sexForEstimates: 'male' | 'female' | null;
+  /** Usuário do QWatch Pro (parte antes do @): login do canal de sono/SpO2 da H59 ao sincronizar pelo app. */
+  bandAccount?: string | null;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = { clock24h: true, sleepGoalMinutes: 480, bodyWeightKg: null, sexForEstimates: null };

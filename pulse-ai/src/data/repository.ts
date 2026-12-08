@@ -10,6 +10,14 @@ export interface NewActivity {
   notes: string | null;
 }
 
+export interface IngestResult {
+  status: 'success' | 'partial' | 'failed';
+  received: number;
+  inserted: number;
+  duplicates: number;
+  rejected: number;
+}
+
 export interface IngestTokenResult {
   deviceId: string;
   /** Mostrado UMA vez. Só o hash fica no banco. */
@@ -34,6 +42,8 @@ export interface HealthRepository {
   addManualSleep(input: { startAt: string; endAt: string }): Promise<void>;
   deleteManual(kind: 'heart_rate' | 'sleep', id: string): Promise<void>;
   registerDevice(input: { adapter: string; displayName: string }): Promise<IngestTokenResult>;
+  /** Envia um lote lido pelo próprio app (Web Bluetooth) para um dispositivo do usuário. */
+  ingestFromApp(deviceId: string, batch: Record<string, unknown>): Promise<IngestResult>;
   /** Persiste resultados processados (rastreabilidade). Opcional: a demonstração não grava nada. */
   saveAnalysis?(a: Analysis): Promise<void>;
 }

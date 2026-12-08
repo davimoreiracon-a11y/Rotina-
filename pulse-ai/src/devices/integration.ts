@@ -1,11 +1,12 @@
 /**
  * Device Integration — contrato comum a todos os dispositivos.
  *
- * O transporte Bluetooth NÃO acontece no navegador (o Safari no iPhone não oferece
- * Web Bluetooth). Cada adaptador roda no serviço auxiliar (helper/, Python + bleak,
- * compatível com Windows) e entrega lotes à API segura `ingest_device_batch`,
- * autenticada por token de dispositivo. O app web apenas exibe identificação,
- * estado e histórico de sincronização registrados no banco.
+ * Dois caminhos de transporte Bluetooth, com o MESMO protocolo e o mesmo lote:
+ *  1. Serviço auxiliar (helper/, Python + bleak, Windows) → `ingest_device_batch`,
+ *     autenticado por token de dispositivo (sincronização automática no notebook).
+ *  2. O próprio app, onde o navegador oferece Web Bluetooth (no iPhone: Bluefy; o
+ *     Safari não oferece) → `ingest_my_device_batch`, autenticado pela sessão.
+ *     Código em devices/h59/ (protocol.ts espelha helper/pulse_helper/protocol.py).
  *
  * Contrato de um adaptador (implementado em helper/pulse_helper/adapter.py):
  *   discover()          → dispositivos compatíveis próximos
@@ -34,7 +35,7 @@ export interface AdapterDescriptor {
 }
 
 export const CONFIRMATION_LABEL: Record<ConfirmationLevel, string> = {
-  confirmed_external: 'Documentado por terceiros',
+  confirmed_external: 'Conferido na sua pulseira',
   partial: 'Parcial',
   unknown: 'Desconhecido',
 };
@@ -43,15 +44,15 @@ export const ADAPTERS: Record<string, AdapterDescriptor> = {
   h59: {
     id: 'h59',
     name: 'H59 Smart Band',
-    transport: 'Bluetooth LE via serviço auxiliar (Windows/macOS/Linux)',
+    transport: 'Bluetooth LE: notebook (serviço auxiliar) ou iPhone pelo navegador Bluefy',
     summary:
-      'Protocolo documentado pelo projeto OpenH59 em uma única unidade (hardware H59_V2.0, firmware H59_2.00.14). Ainda não verificado na sua pulseira: execute os testes físicos antes de confiar nos dados.',
+      'Protocolo documentado pelo projeto OpenH59 e conferido na sua pulseira (hardware H59_V2.0, firmware H59_2.00.16) contra o app oficial QWatch Pro em 07–08/12/2026.',
     capabilities: [
-      { data: 'Frequência cardíaca (histórico, 5 min)', level: 'confirmed_external', note: 'Requer registro automático de FC ativo na pulseira.' },
-      { data: 'HRV (histórico, 30 min)', level: 'confirmed_external', note: 'Valor do fabricante; método (RMSSD/SDNN) não declarado.' },
-      { data: 'Passos (histórico, 15 min)', level: 'confirmed_external', note: 'Unidade de calorias não confirmada.' },
-      { data: 'SpO2 (mín./máx. por hora)', level: 'partial', note: 'Canal "bc" exige login com a conta do app oficial.' },
-      { data: 'Sono com estágios', level: 'partial', note: 'Início antes da meia-noite não confirmado.' },
+      { data: 'Frequência cardíaca (histórico, 5 min)', level: 'confirmed_external', note: 'Conferida 12/12 com o app oficial. Requer medição automática ligada na pulseira.' },
+      { data: 'HRV (histórico, 1 h)', level: 'confirmed_external', note: 'Conferido 10/10. Valor do fabricante; método (RMSSD/SDNN) não declarado.' },
+      { data: 'Passos, calorias e distância (blocos de 1 h)', level: 'confirmed_external', note: 'Total do dia igual ao app; calorias calculadas pela pulseira (0,01 kcal).' },
+      { data: 'SpO2 (mín./máx. por hora)', level: 'confirmed_external', note: 'Conferida 10/10. Exige o usuário do QWatch Pro.' },
+      { data: 'Sono com estágios', level: 'partial', note: 'Noite iniciada após a meia-noite idêntica ao app; início antes da meia-noite ainda não conferido.' },
       { data: 'Dados brutos de sensor (PPG/acelerômetro)', level: 'unknown', note: 'Nenhuma evidência de acesso. O Pulse AI não afirma obtê-los.' },
     ],
   },

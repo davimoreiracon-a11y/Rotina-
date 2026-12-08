@@ -4,6 +4,7 @@ import { useNav } from '../state/nav';
 import { ScreenFrame, datasetIsEmpty } from './common';
 import { MetricRow, Section } from '../ui/primitives';
 import { RingStat, Sparkline, StageBar } from '../ui/visuals';
+import { SyncBandButton } from './SyncBand';
 import { RECOVERY_BAND_LABEL, type RecoveryResult } from '../intelligence/recovery';
 import type { Analysis } from '../intelligence/analyze';
 import { sleepPerformance } from '../intelligence/sleepNeed';
@@ -38,6 +39,9 @@ export default function TodayScreen() {
         const top = a.insights.filter((i) => i.kind === 'observation').slice(0, 2);
         return (
           <>
+            <div className="px-5 pb-1">
+              <SyncBandButton />
+            </div>
             <SummaryRings a={a} go={go} />
             <div className="mx-auto mt-4 max-w-[36ch] px-5 text-center">
               {rec.status === 'insufficient_data' && <p className="text-[13px] text-mist-400">{rec.missing[0]}</p>}

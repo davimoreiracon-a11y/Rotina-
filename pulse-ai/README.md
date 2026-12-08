@@ -87,9 +87,12 @@ npm run test:all      # tudo acima
    O app abre em tela cheia, direto na tela Hoje.
 6. **Pulseira**: no computador-ponte, `cd helper && pip install -r requirements.txt`,
    preencha `.env` e siga os testes F1–F8 de `docs/H59_INTEGRACAO.md`.
+   **Pelo iPhone:** abra o app no navegador Bluefy (Web Bluetooth) e toque em "Sincronizar pulseira" na tela Hoje
+   (requer a migração `20261208000004_app_ingest.sql`).
    No Windows há atalhos de dois cliques na pasta `helper/`: `Testar.bat` (leitura sem envio),
-   `Sincronizar.bat` (lê e envia; grava `sincronizacao.log`), `Agendar-sincronizacao-diaria.bat`
-   e `Cancelar-agendamento.bat` (tarefa diária do Agendador do Windows).
+   `Sincronizar.bat` (lê e envia; grava `sincronizacao.log`), `Ativar-sincronizacao-automatica.bat`
+   e `Desativar-sincronizacao-automatica.bat` (tarefa do Agendador do Windows que roda de hora em
+   hora, sem janela, via `sincronizar-oculto.vbs`; não exige administrador).
 
 ## Princípios dos dados
 - Dados originais e processados são separados (tabelas de medição × `recovery_assessments` / `personal_baselines`).
