@@ -1,3 +1,4 @@
+import { sleepPerformance } from '../intelligence/sleepNeed';
 import { useState } from 'react';
 import { useApp } from '../state/AppState';
 import { ScreenFrame } from './common';
@@ -27,7 +28,7 @@ export default function SleepScreen() {
         const summary = summarizeSleep(inPeriod);
         const last = a.nights[a.nights.length - 1]!;
         const lastSession = data.dataset.sleep.find((s) => s.id === last.sessionId);
-        const goal = data.profile?.preferences.sleepGoalMinutes ?? 480;
+        const need = a.sleepNeed;
         const byDay = new Map(a.nights.map((n) => [n.day, n]));
         const bars = dayRange(from, a.today).map((d) => ({ day: d, value: byDay.has(d) ? sleepDuration(byDay.get(d)!) : null }));
         const si = a.sleepIntel;
@@ -65,15 +66,40 @@ export default function SleepScreen() {
               </div>
             </section>
 
+            <Section label="Necessidade de sono" aside={<span className="text-[12px] text-mist-500">calculada pelo app</span>}>
+              <div className="flex items-baseline justify-between">
+                <p className="numeral text-[32px] font-extralight leading-none">{fmtDuration(need.totalMin)}</p>
+                <p className="text-[14px] text-mist-400">
+                  Desempenho <span className="numeral text-mist-100">{sleepPerformance(sleepDuration(last), need)}%</span>
+                </p>
+              </div>
+              <div className="mt-4 space-y-1.5 text-[13px] text-mist-400">
+                <p className="flex justify-between">
+                  <span>{need.baseSource === 'personal' ? 'Seu padrão (mediana de 28 dias)' : 'Referência para a sua idade'}</span>
+                  <span className="numeral text-mist-200">{fmtDuration(need.baseMin)}</span>
+                </p>
+                <p className="flex justify-between">
+                  <span>Compensação de déficit · {need.nightsForDebt} noite(s) anteriores</span>
+                  <span className="numeral text-mist-200">+{fmtDuration(need.debtAdjustMin)}</span>
+                </p>
+              </div>
+              <p className="mt-3 text-[12px] leading-relaxed text-mist-600">
+                {need.baseSource === 'personal'
+                  ? `Base: sua duração habitual, mantida dentro da faixa recomendada (${need.range.label}).`
+                  : `Até ter 14 noites, a base é o meio da faixa recomendada pela National Sleep Foundation (${need.range.label}). Depois, passa a ser o seu padrão.`}{' '}
+                Déficit das últimas 7 noites: {fmtDuration(need.debtMin)}; o app soma 1/7 dele (no máximo 1 h). Estimativa experimental, não é medida clínica.
+              </p>
+            </Section>
+
             <Section label="Duração" aside={<div className="w-36"><Segmented ariaLabel="Período" value={period} onChange={setPeriod} options={[{ value: '7', label: '7 dias' }, { value: '30', label: '30 dias' }]} /></div>}>
               <DailyBars
                 data={bars}
                 unit=""
-                reference={goal}
+                reference={need.totalMin}
                 fmt={(v) => `${Math.round(v / 60)}h`}
                 tickFmt={days === 7 ? fmtWeekday : fmtDayShort}
               />
-              <p className="mt-2 text-[12px] text-mist-500">Linha tracejada: sua meta de {fmtDuration(goal)}.</p>
+              <p className="mt-2 text-[12px] text-mist-500">Linha tracejada: sua necessidade de sono estimada ({fmtDuration(need.totalMin)}).</p>
             </Section>
 
             <Section label={`Horários · ${days} dias`}>

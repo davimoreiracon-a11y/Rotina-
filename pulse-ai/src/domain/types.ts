@@ -147,7 +147,7 @@ export interface Profile {
 export interface Preferences {
   /** Exibir horários em 24 h. */
   clock24h: boolean;
-  /** Meta pessoal de sono em minutos (usada apenas como referência visual). */
+  /** OBSOLETO: a necessidade de sono agora é calculada pelo app (intelligence/sleepNeed). Mantido por compatibilidade. */
   sleepGoalMinutes: number;
   /** Peso corporal (kg), informado pelo usuário. Usado só na estimativa de calorias. */
   bodyWeightKg: number | null;
