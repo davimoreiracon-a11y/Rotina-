@@ -7,9 +7,9 @@
  *  - Dados já sincronizados ficam em IndexedDB por usuário (apagados no logout),
  *    não no Cache Storage.
  */
-const VERSION = '7b8e880e6c9e';
+const VERSION = '1d76ed8abc27';
 const CACHE = 'pulse-shell-' + VERSION;
-const SHELL = ["./","./index.html","./manifest.webmanifest","./assets/index-CobkFg-d.css","./assets/supabase-CE_DhTe5.js","./assets/index-CMujLU2E.js","./assets/SleepScreen-BX7obAC5.js","./assets/HealthScreen-B2kSpraz.js","./assets/ManualEntry-C4DavAZ7.js","./assets/ActivityScreen-DBz80oAS.js","./assets/charts-s-eVZBKg.js","./assets/IntelligenceScreen-A08tca7t.js","./assets/ProfileSheet-Dwib6gVJ.js"];
+const SHELL = ["./","./index.html","./manifest.webmanifest","./assets/index-CobkFg-d.css","./assets/supabase-CE_DhTe5.js","./assets/index-hRon_avo.js","./assets/SleepScreen-CDLmNrHH.js","./assets/HealthScreen-DiWWJnWI.js","./assets/ManualEntry-CDAEP_F3.js","./assets/ActivityScreen-CRqXL8y5.js","./assets/charts-BHpfHBmX.js","./assets/IntelligenceScreen-xOn8lPxF.js","./assets/ProfileSheet-dorceUQZ.js"];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
