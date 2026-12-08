@@ -11,6 +11,20 @@
 | F3 Leitura seca (parcial) | 07/12/2026 | Formatos confirmados no firmware 2.00.16: bateria (`03 64…` = 100%); FC cmd 21 com cabeçalho `15 00 18 05` (24 pacotes, intervalo 5 min) e carimbo `80 a5 14 6b` = meia-noite local "ingênua"; único valor 0x49 = 73 bpm decodificado às 19:55 locais; passos `43 26 12 06 58 … 7b 00` = 123 passos às 22:00; "sem dados" `15 ff` / `39 ff` / `43 ff` reconhecidos. Pulseira com quase nenhum dado: medição automática de FC aparentemente desligada e pulseira fora do pulso (carregando). **Pendente:** repetir com a pulseira usada e o registro automático ligado no app oficial, e comparar com o QWatch Pro (F4). |
 | F8 Windows | 07/12/2026 | Parcial: varredura e conexão funcionam no Windows (Python 3.15, bleak/WinRT). Exigiu `tzdata` e busca pelo nome anunciado. |
 
+### Valores de referência do app oficial (QWatch Pro, prints de 08/12/2026 09:44–09:47)
+Usados no teste F4 (comparação com o que o serviço auxiliar lê da pulseira).
+
+| Dado | Referência |
+|---|---|
+| FC 07/12 (a cada 5 min, ~10h–23h55) | 23:00 57 · 23:05 92 · 23:10 96 · 23:15 93 · 23:20 85 · 23:25 71 · 23:30 75 · 23:35 107 · 23:40 66 · 23:45 89 · 23:50 61 · 23:55 71 |
+| Passos 07/12 | 15.508 passos · 10,79 km · 672 kcal (app) |
+| HRV 08/12 (a cada **1 h**; o OpenH59 dizia 30 min — o parser usa o intervalo do cabeçalho) | 00h 34 · 01h 48 · 02h 47 · 03h 47 · 04h 50 · 05h 43 · 06h 46 · 07h 38 · 08h 43 · 09h 32 ms |
+| SpO2 08/12 (faixa por hora) | 00h 97 · 01h 98 · 02h 97 · 03h 96 · 04h 98 · 05h 98 · 06h 98 · 07h 97 · 08h 99 · 09h 98 % |
+| Sono 07→08/12 | 00:39 → 09:36 · total 8h57 · profundo 1h43 · leve 6h02 · REM 1h06 · acordado 0h06 |
+| Estresse (a cada 30 min) e pressão arterial (a cada 1 h) | Exibidos pelo app; **não importados** pelo Pulse AI (sem métrica de estresse; pressão por PPG de pulso não é validada) |
+
+Monitoramento automático ligado no app: FC, HRV, SpO2, estresse e pressão.
+
 ## 1. Fonte investigada: OpenH59
 
 | Item | Resultado |
