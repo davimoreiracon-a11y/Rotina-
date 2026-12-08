@@ -67,19 +67,42 @@ class Decoders(unittest.TestCase):
         self.assertEqual(s[2].at, MID + timedelta(minutes=45))  # 10º valor = índice 9
         self.assertEqual(P.parse_hr_history([pkt(21, 0xFF)], MID), [])
 
-    def test_hrv_slot_example_from_docs(self):
-        # Exemplo documentado: bloco 4, posição 4 → slot 43 (21:30) com valor 44 ms.
-        packets = [pkt(57, 0, 5, 0x1E), pkt(57, 4, 0, 0, 0, 0, 0x2C)]
-        s = P.parse_slot_history(packets, 57, MID)
-        self.assertEqual(len(s), 1)
-        self.assertEqual(s[0].value, 44)
-        self.assertEqual(s[0].at, MID + timedelta(hours=21, minutes=30))
+    def test_hrv_real_capture_matches_official_app(self):
+        # Pacotes reais da pulseira do usuário (firmware H59_2.00.16, 08/12/2026) e os valores
+        # que o app oficial mostrou para o mesmo dia: 00h 34 · 01h 48 · 02h 47 · 03h 47 · 04h 50 ·
+        # 05h 43 · 06h 46 · 07h 38 · 08h 43 · 09h 32 ms.
+        raw = ["3900051e00000000000000000000005c", "390100220030002f002f0032002b0047",
+               "39022e0026002b00200031000000000b", "3903000000000000000000000000003c"]
+        s = P.parse_slot_history([bytes.fromhex(h) for h in raw], 57, MID)
+        got = [(x.at.hour, x.at.minute, x.value) for x in s][:10]
+        self.assertEqual(got, [(0, 0, 34), (1, 0, 48), (2, 0, 47), (3, 0, 47), (4, 0, 50),
+                               (5, 0, 43), (6, 0, 46), (7, 0, 38), (8, 0, 43), (9, 0, 32)])
+
+    def test_hrv_first_byte_of_block_1_is_not_a_measurement(self):
+        # Captura real de 07/12: o byte "01" no início do bloco 1 não é HRV de 1 ms.
+        raw = ["3900051e00000000000000000000005c", "3901010000000000000000000000003b"]
+        self.assertEqual(P.parse_slot_history([bytes.fromhex(h) for h in raw], 57, MID), [])
 
     def test_steps(self):
         p = pkt(67, 0x26, 0x12, 0x05, 34, 0, 0, 0x10, 0x00, 0x2C, 0x03, 0x58, 0x02)
         [s] = P.parse_steps([p], TZ)
         self.assertEqual(s.start, datetime(2026, 12, 5, 8, 30, tzinfo=TZ))
         self.assertEqual((s.steps, s.distance_m), (812, 600))
+
+    def test_steps_real_capture_hourly_blocks_match_app_total(self):
+        # Captura real de 07/12/2026 (firmware 2.00.16): 15 blocos de 1 h; app oficial mostrou
+        # 15.508 passos, 10,79 km e 672 kcal para o dia.
+        raw = ["4326120724000f8d028f0068000000", "4326120728010f0d08ce014b010000", "432612072c020f15066c01f9000000",
+               "4326120730030fc70e60035f020000", "4326120734040f4c03c20087000000", "4326120738050f0c03ab007e000000",
+               "432612073c060f9f0929028b010000", "4326120740070f7e177c05c4030000", "4326120744080f7a2fe80a9d070000",
+               "4326120748090f41040101af000000", "432612074c0a0fb8080c0265010000", "43261207500b0fd029a509b5060000",
+               "43261207540c0f4c31720be6070000", "43261207580d0ff20fc1038f020000", "432612075c0e0f70188c05eb030000"]
+        s = P.parse_steps([bytes.fromhex(h + "00") for h in raw], TZ)
+        self.assertEqual(sum(x.steps for x in s), 15508)
+        self.assertEqual(sum(x.distance_m for x in s), 10789)
+        self.assertEqual(round(sum(x.calories_raw for x in s) / 100), 673)  # app: 672 kcal (0,01 kcal por unidade)
+        self.assertTrue(all(x.interval_minutes == 60 for x in s))
+        self.assertEqual(s[0].start, datetime(2026, 12, 7, 9, 0, tzinfo=TZ))
 
     def test_spo2_hourly_pairs(self):
         body = bytes([0]) + bytes([0, 0] * 7) + bytes([97, 99, 96, 97]) + bytes([0, 0] * 15)

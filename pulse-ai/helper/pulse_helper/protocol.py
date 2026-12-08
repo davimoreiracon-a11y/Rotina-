@@ -18,7 +18,7 @@ import struct
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-PARSER_VERSION = "h59-0.1.0"
+PARSER_VERSION = "h59-0.2.0"
 
 # --- UUIDs documentados pelo OpenH59 (não inventados) ---------------------
 UART_SERVICE = "6e40fff0-b5a3-f393-e0a9-e50e24dcca9e"
@@ -176,8 +176,11 @@ def parse_hr_history(packets: list[bytes], local_midnight: datetime) -> list[Sam
 
 def parse_slot_history(packets: list[bytes], cmd: int, local_midnight: datetime) -> list[Sample]:
     """
-    CONFIRMADO_EXTERNO (HRV cmd 57). Cabeçalho [cmd, 0, n, intervalo_min], blocos [cmd, k≥1, v×13].
-    slot = (k−1)·13 + posição; horário = meia-noite + slot·intervalo. 0 = sem medição.
+    HRV cmd 57. Cabeçalho [cmd, 0, n, intervalo_min], blocos [cmd, k≥1, 13 bytes].
+    CONFIRMADO NA PULSEIRA (firmware H59_2.00.16, 08/12/2026, 10 de 10 valores iguais ao app oficial):
+    o 1º byte de dados do bloco 1 não é medição, então slot = (k−1)·13 + posição − 1.
+    (A leitura do OpenH59, slot = (k−1)·13 + posição, deixava tudo 1 intervalo atrasado
+    e criava um valor falso no início do dia.) horário = meia-noite + slot·intervalo. 0 = sem medição.
     """
     interval = 30
     values: dict[int, int] = {}
@@ -190,8 +193,9 @@ def parse_slot_history(packets: list[bytes], cmd: int, local_midnight: datetime)
             interval = p[3] or 30
             continue
         for pos, v in enumerate(p[2:15]):
-            if v:
-                values[(p[1] - 1) * 13 + pos] = v
+            slot = (p[1] - 1) * 13 + pos - 1
+            if v and slot >= 0:
+                values[slot] = v
     return [Sample(local_midnight + timedelta(minutes=interval * s), v) for s, v in sorted(values.items()) if interval * s < 1440]
 
 
@@ -205,6 +209,7 @@ class StepSlot:
     steps: int
     calories_raw: int
     distance_m: int
+    interval_minutes: int = 15
 
 
 def parse_steps(packets: list[bytes], tz) -> list[StepSlot]:
@@ -222,6 +227,15 @@ def parse_steps(packets: list[bytes], tz) -> list[StepSlot]:
         except ValueError:
             continue
         out.append(StepSlot(t, p[9] | p[10] << 8, p[7] | p[8] << 8, p[11] | p[12] << 8))
+    # O índice conta quartos de hora, mas o firmware H59_2.00.16 entrega um bloco por HORA
+    # (índices de 4 em 4; total do dia igual ao app oficial, 15.508 passos em 08/12/2026).
+    # A duração do bloco vem do espaçamento entre índices; com um bloco só, índice múltiplo
+    # de 4 indica bloco de 1 h.
+    idx = sorted({s.start.hour * 4 + s.start.minute // 15 for s in out})
+    gaps = [b - a for a, b in zip(idx, idx[1:]) if b > a]
+    quarters = min(gaps) if gaps else (4 if idx and idx[0] % 4 == 0 else 1)
+    for s in out:
+        s.interval_minutes = 15 * quarters
     return out
 
 
