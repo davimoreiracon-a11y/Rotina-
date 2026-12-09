@@ -15,14 +15,14 @@ export function SyncBandButton() {
   if (!repo || repo.kind === 'demo') return null;
   const busy = phase.k === 'running';
 
-  async function run() {
+  async function run(showAll = false) {
     if (!webBluetoothAvailable()) return setPhase({ k: 'howto' });
     if (!repo || !data.profile) return;
     let transport: BandTransport | null = null;
     try {
-      setPhase({ k: 'running', msg: 'Escolha a pulseira H59 na lista…' });
+      setPhase({ k: 'running', msg: showAll ? 'Escolha a pulseira na lista (pode aparecer com outro nome)…' : 'Escolha a pulseira H59 na lista…' });
       // O seletor de Bluetooth precisa vir direto do toque: conectar antes de qualquer outra espera.
-      transport = (await connectH59()).transport;
+      transport = (await connectH59({ showAll })).transport;
       setPhase({ k: 'running', msg: 'Conectado. Lendo a pulseira…' });
       const prefs = data.profile.preferences;
       const batch = await readH59History(transport, {
@@ -53,10 +53,15 @@ export function SyncBandButton() {
 
   return (
     <>
-      <button onClick={run} disabled={busy} className="tap flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-ink-850 py-2.5 text-[14px] font-medium text-pulse-400 disabled:opacity-60">
+      <button onClick={() => void run()} disabled={busy} className="tap flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-ink-850 py-2.5 text-[14px] font-medium text-pulse-400 disabled:opacity-60">
         <span className={`inline-block h-2 w-2 rounded-full bg-pulse-500 ${busy ? 'animate-pulse' : ''}`} />
         {busy ? 'Sincronizando…' : 'Sincronizar pulseira'}
       </button>
+      {!busy && webBluetoothAvailable() && (
+        <button onClick={() => void run(true)} className="tap mt-1.5 w-full py-1 text-center text-[12px] text-mist-500 underline">
+          A pulseira não aparece? Procurar todos os aparelhos
+        </button>
+      )}
       <Sheet open={phase.k !== 'idle'} onClose={() => !busy && setPhase({ k: 'idle' })} title={phase.k === 'howto' ? 'Sincronizar pelo iPhone' : 'Pulseira H59'}>
         {phase.k === 'running' && (
           <div className="py-6 text-center">
@@ -80,6 +85,7 @@ export function SyncBandButton() {
         {phase.k === 'error' && (
           <div className="py-4">
             <p className="text-[15px] text-rose-400">{phase.msg}</p>
+            <button onClick={() => void run(true)} className="tap mt-5 w-full rounded-xl border border-white/10 py-3 text-[14px] text-pulse-400">Não aparece? Procurar todos os aparelhos</button>
             <button onClick={() => setPhase({ k: 'idle' })} className="tap mt-5 w-full rounded-xl bg-ink-700 py-3 text-[15px] text-mist-100">Fechar</button>
           </div>
         )}
