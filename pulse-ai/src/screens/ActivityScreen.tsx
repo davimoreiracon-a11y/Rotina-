@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useApp } from '../state/AppState';
 import { ScreenFrame } from './common';
-import { EmptyState, MetricRow, Pill, Section, Sheet } from '../ui/primitives';
-import { DailyBars } from '../ui/charts';
+import { EmptyState, MetricRow, Pill, Section, Segmented, Sheet } from '../ui/primitives';
+import { DailyBars, HourlyBars } from '../ui/charts';
 import { IconPlus } from '../ui/icons';
 import { ACTIVITY_LABEL, SOURCE_LABEL, type ActivityType } from '../domain/types';
 import { DEVICE_ENERGY_LABEL, ENERGY_METHOD_LABEL, LOAD_METHOD_LABEL, type ActivitySummary } from '../metrics/activity';
-import { addDays, dayRange } from '../metrics/time';
+import { addDays, dayKey, dayRange, minuteOfDay } from '../metrics/time';
 import { fmtDayShort, fmtDec, fmtDuration, fmtInt, fmtTime, fmtWeekday, localInputValue } from '../lib/format';
 import type { Analysis } from '../intelligence/analyze';
 
@@ -14,81 +14,30 @@ const TYPES: ActivityType[] = ['boxing', 'strength', 'running', 'walking', 'othe
 
 export default function ActivityScreen() {
   const [filter, setFilter] = useState<ActivityType | 'all'>('all');
+  const [period, setPeriod] = useState<'dia' | 'semana' | 'mes'>('dia');
   const [adding, setAdding] = useState(false);
   const [detail, setDetail] = useState<ActivitySummary | null>(null);
   return (
     <ScreenFrame title="Atividade">
       {(a) => {
-        const stepsBy = new Map(a.steps.map((s) => [s.day, s.steps]));
-        const stepBars = dayRange(addDays(a.today, -6), a.today).map((d) => ({ day: d, value: stepsBy.get(d) ?? null }));
-        const kcalBy = new Map(a.steps.filter((s) => s.deviceEnergyKcal != null).map((s) => [s.day, s.deviceEnergyKcal!]));
-        const kcalBars = dayRange(addDays(a.today, -6), a.today).map((d) => ({ day: d, value: kcalBy.get(d) ?? null }));
         const list = a.activities.filter((x) => filter === 'all' || x.type === filter);
-        const t = a.training;
         const groups = new Map<string, ActivitySummary[]>();
         for (const x of list) groups.set(x.day, [...(groups.get(x.day) ?? []), x]);
         return (
           <>
-            <section className="px-5">
-              <p className="label">Passos hoje</p>
-              <p className="numeral mt-2 text-[52px] font-extralight leading-none">{stepsBy.has(a.today) ? fmtInt(stepsBy.get(a.today)!) : '—'}</p>
-              {a.steps.length > 0 ? (
-                <div className="mt-5">
-                  <DailyBars data={stepBars} unit="passos" tickFmt={fmtWeekday} fmt={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
-                </div>
-              ) : (
-                <p className="mt-2 text-[13px] text-mist-500">A contagem de passos chega pelo dispositivo.</p>
-              )}
-            </section>
-
-            <Section label="Calorias por dia" aside={<span className="text-[12px] text-mist-500">calculadas pela pulseira</span>}>
-              <p className="numeral text-[40px] font-extralight leading-none">
-                {kcalBy.has(a.today) ? fmtInt(kcalBy.get(a.today)!) : '—'}
-                <span className="ml-1.5 text-[15px] text-mist-500">kcal hoje</span>
-              </p>
-              {kcalBy.size > 0 ? (
-                <>
-                  <div className="mt-5">
-                    <DailyBars data={kcalBars} unit="kcal" tickFmt={fmtWeekday} />
-                  </div>
-                  <ul className="mt-3">
-                    {[...kcalBars].reverse().filter((d) => d.value !== null).map((d) => (
-                      <li key={d.day} className="hairline flex items-center justify-between py-2.5 first:border-t-0">
-                        <span className="text-[14px] text-mist-300">
-                          {fmtWeekday(d.day)}, {fmtDayShort(d.day)}
-                          {d.day === a.today && <span className="text-mist-600"> · parcial</span>}
-                        </span>
-                        <span className="numeral text-[15px] text-mist-100">
-                          {fmtInt(d.value!)} <span className="text-[12px] text-mist-500">kcal</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p className="mt-2 text-[13px] text-mist-500">As calorias chegam pela pulseira na sincronização.</p>
-              )}
-              <p className="mt-2 text-[12px] leading-relaxed text-mist-600">{DEVICE_ENERGY_LABEL}</p>
-            </Section>
-
-            <Section label="Últimos 7 dias">
-              <MetricRow
-                label="Sessões"
-                value={t.last7.sessions}
-                context={t.weeklyAvgPrev28 ? `Média anterior: ${fmtDec(t.weeklyAvgPrev28.sessions)} por semana` : 'Sem histórico anterior para comparar'}
+            <div className="px-5">
+              <Segmented
+                ariaLabel="Período"
+                value={period}
+                onChange={setPeriod}
+                options={[
+                  { value: 'dia', label: 'Diário' },
+                  { value: 'semana', label: 'Semanal' },
+                  { value: 'mes', label: 'Mensal' },
+                ]}
               />
-              <MetricRow label="Tempo ativo" value={fmtDuration(t.last7.minutes)} context={t.weeklyAvgPrev28 ? `Média anterior: ${fmtDuration(t.weeklyAvgPrev28.minutes)} por semana` : undefined} />
-              <MetricRow
-                label="Carga estimada"
-                value={t.last7.load ?? '—'}
-                tone={t.last7.load === null ? 'muted' : 'neutral'}
-                context={
-                  t.last7.load === null
-                    ? 'Sem dados suficientes para estimar carga'
-                    : `Soma de ${t.last7.sessionsWithLoad} de ${t.last7.sessions} sessões · estimativa, não medição`
-                }
-              />
-            </Section>
+            </div>
+            {period === 'dia' ? <ActivityDay a={a} /> : <ActivityPeriod a={a} days={period === 'semana' ? 7 : 30} />}
 
             <Section
               label="Histórico"
@@ -145,6 +94,136 @@ export default function ActivityScreen() {
         );
       }}
     </ScreenFrame>
+  );
+}
+
+const kFmt = (v: number) => (v >= 1000 ? `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}k` : String(Math.round(v)));
+
+/** Diário: só o dia de hoje, sem tabelas. */
+function ActivityDay({ a }: { a: Analysis }) {
+  const { data } = useApp();
+  const today = a.steps.find((s) => s.day === a.today);
+  const { hourly, distanceM } = useMemo(() => {
+    const steps = new Array<number | null>(24).fill(null);
+    let dist = 0;
+    let hasDist = false;
+    for (const s of data.dataset.steps) {
+      if (dayKey(s.startAt, a.tz) !== a.today) continue;
+      const h = Math.floor(minuteOfDay(s.startAt, a.tz) / 60);
+      steps[h] = (steps[h] ?? 0) + s.steps;
+      if (s.distanceM != null) {
+        dist += s.distanceM;
+        hasDist = true;
+      }
+    }
+    return { hourly: steps.map((value, hour) => ({ hour, value })), distanceM: hasDist ? dist : null };
+  }, [data.dataset.steps, a.tz, a.today]);
+  const sessions = a.activities.filter((x) => x.day === a.today);
+  const minutes = sessions.reduce((m, x) => m + x.durationMin, 0);
+  return (
+    <>
+      <section className="px-5 pt-5">
+        <p className="label">Passos hoje</p>
+        <p className="numeral mt-2 text-[52px] font-extralight leading-none">{today ? fmtInt(today.steps) : '—'}</p>
+        {hourly.some((h) => h.value) ? (
+          <div className="mt-5">
+            <HourlyBars data={hourly} unit="passos" fmt={kFmt} />
+            <p className="mt-1 text-[12px] text-mist-500">Passos por hora, hoje.</p>
+          </div>
+        ) : (
+          <p className="mt-2 text-[13px] text-mist-500">Sem passos sincronizados hoje ainda.</p>
+        )}
+      </section>
+      <Section label="Hoje">
+        <MetricRow
+          label="Calorias gastas"
+          value={today?.deviceEnergyKcal != null ? fmtInt(today.deviceEnergyKcal) : '—'}
+          unit={today?.deviceEnergyKcal != null ? 'kcal' : undefined}
+          tone={today?.deviceEnergyKcal != null ? 'neutral' : 'muted'}
+          context="Desde 00h, calculadas pela pulseira · parcial até o fim do dia"
+        />
+        <MetricRow
+          label="Distância"
+          value={distanceM != null ? fmtDec(distanceM / 1000) : '—'}
+          unit={distanceM != null ? 'km' : undefined}
+          tone={distanceM != null ? 'neutral' : 'muted'}
+          context="Estimada pela pulseira a partir dos passos"
+        />
+        <MetricRow label="Treinos" value={sessions.length} context={sessions.length ? `${fmtDuration(minutes)} de atividade registrada` : 'Nenhum treino registrado hoje'} />
+        <p className="pt-2 text-[12px] leading-relaxed text-mist-600">{DEVICE_ENERGY_LABEL}</p>
+      </Section>
+    </>
+  );
+}
+
+/** Semanal / Mensal: gráficos por dia e tabela. */
+function ActivityPeriod({ a, days }: { a: Analysis; days: number }) {
+  const range = dayRange(addDays(a.today, -(days - 1)), a.today);
+  const by = new Map(a.steps.map((s) => [s.day, s]));
+  const stepBars = range.map((d) => ({ day: d, value: by.get(d)?.steps ?? null }));
+  const kcalBars = range.map((d) => ({ day: d, value: by.get(d)?.deviceEnergyKcal ?? null }));
+  const rows = [...range].reverse().filter((d) => by.has(d));
+  const withSteps = stepBars.filter((d) => d.value !== null);
+  const avg = withSteps.length ? withSteps.reduce((s, d) => s + d.value!, 0) / withSteps.length : null;
+  const t = a.training;
+  const tick = days <= 7 ? fmtWeekday : fmtDayShort;
+  return (
+    <>
+      <Section label={days <= 7 ? 'Passos · semana' : 'Passos · mês'} aside={avg !== null ? <span className="text-[12px] text-mist-500">média {fmtInt(avg)}/dia</span> : undefined}>
+        {withSteps.length ? <DailyBars data={stepBars} unit="passos" tickFmt={tick} fmt={kFmt} /> : <p className="text-[13px] text-mist-500">A contagem de passos chega pelo dispositivo.</p>}
+      </Section>
+      <Section label="Calorias por dia" aside={<span className="text-[12px] text-mist-500">calculadas pela pulseira</span>}>
+        {kcalBars.some((d) => d.value !== null) ? (
+          <DailyBars data={kcalBars} unit="kcal" tickFmt={tick} />
+        ) : (
+          <p className="text-[13px] text-mist-500">As calorias chegam pela pulseira na sincronização.</p>
+        )}
+      </Section>
+      {rows.length > 0 && (
+        <Section label="Tabela por dia">
+          <div className="flex justify-between pb-1 text-[11px] uppercase tracking-wide text-mist-600">
+            <span>Dia</span>
+            <span>Passos · kcal</span>
+          </div>
+          <ul>
+            {rows.map((d) => {
+              const r = by.get(d)!;
+              return (
+                <li key={d} className="hairline flex items-center justify-between py-2.5 first:border-t-0">
+                  <span className="text-[14px] text-mist-300">
+                    {fmtWeekday(d)}, {fmtDayShort(d)}
+                    {d === a.today && <span className="text-mist-600"> · parcial</span>}
+                  </span>
+                  <span className="numeral text-[15px] text-mist-100">
+                    {fmtInt(r.steps)} <span className="text-[12px] text-mist-500">·</span> {r.deviceEnergyKcal != null ? fmtInt(r.deviceEnergyKcal) : '—'}{' '}
+                    <span className="text-[12px] text-mist-500">kcal</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-[12px] leading-relaxed text-mist-600">{DEVICE_ENERGY_LABEL}</p>
+        </Section>
+      )}
+      <Section label="Últimos 7 dias">
+        <MetricRow
+          label="Sessões"
+          value={t.last7.sessions}
+          context={t.weeklyAvgPrev28 ? `Média anterior: ${fmtDec(t.weeklyAvgPrev28.sessions)} por semana` : 'Sem histórico anterior para comparar'}
+        />
+        <MetricRow label="Tempo ativo" value={fmtDuration(t.last7.minutes)} context={t.weeklyAvgPrev28 ? `Média anterior: ${fmtDuration(t.weeklyAvgPrev28.minutes)} por semana` : undefined} />
+        <MetricRow
+          label="Carga estimada"
+          value={t.last7.load ?? '—'}
+          tone={t.last7.load === null ? 'muted' : 'neutral'}
+          context={
+            t.last7.load === null
+              ? 'Sem dados suficientes para estimar carga'
+              : `Soma de ${t.last7.sessionsWithLoad} de ${t.last7.sessions} sessões · estimativa, não medição`
+          }
+        />
+      </Section>
+    </>
   );
 }
 
