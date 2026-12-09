@@ -1,3 +1,4 @@
+import { preferDeviceData } from '../metrics/sources';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { DemoRepository } from '../data/demo';
@@ -100,7 +101,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const since = new Date(Date.now() - LOAD_DAYS * 86_400_000).toISOString();
     try {
       const [dataset, profile] = await Promise.all([repo.loadDataset(since), repo.getProfile()]);
-      setData({ status: 'ready', dataset, profile, error: null, cachedAt: null });
+      setData({ status: 'ready', dataset: profile ? preferDeviceData(dataset, profile.timezone) : dataset, profile, error: null, cachedAt: null });
       if (repo.kind === 'supabase' && userId && offlineCache.available()) {
         void offlineCache.save({ userId, savedAt: new Date().toISOString(), dataset, profile }).catch(() => undefined);
       }
@@ -108,7 +109,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const message = e instanceof Error ? e.message : 'Falha ao carregar dados.';
       // Offline: usa o último retrato sincronizado deste usuário, se existir.
       const snap = repo.kind === 'supabase' && userId && offlineCache.available() ? await offlineCache.load(userId).catch(() => undefined) : undefined;
-      if (snap) setData({ status: 'ready', dataset: snap.dataset, profile: snap.profile, error: null, cachedAt: snap.savedAt });
+      if (snap) setData({ status: 'ready', dataset: snap.profile ? preferDeviceData(snap.dataset, snap.profile.timezone) : snap.dataset, profile: snap.profile, error: null, cachedAt: snap.savedAt });
       else setData((d) => ({ ...d, status: 'error', error: message }));
     }
   }, [repo, userId]);

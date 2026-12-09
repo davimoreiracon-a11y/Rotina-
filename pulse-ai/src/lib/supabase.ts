@@ -3,6 +3,9 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
+/** Endereço e chave PÚBLICA (para o atalho do iPhone chamar o banco). */
+export const publicApi = { url: url ?? '', anonKey: anonKey ?? '' };
+
 /** true quando o build tem URL + chave pública configuradas. */
 export const supabaseConfigured = Boolean(url && anonKey);
 
