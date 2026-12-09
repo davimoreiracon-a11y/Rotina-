@@ -13,7 +13,7 @@ import { sleepDuration, stageBreakdown } from '../metrics/sleep';
 import { flagHeartRate } from '../metrics/heartRate';
 import { dayKey } from '../metrics/time';
 import { ACTIVITY_LABEL } from '../domain/types';
-import { fmtClock, fmtDuration, fmtInt } from '../lib/format';
+import { fmtClock, fmtDateTime, fmtDuration, fmtInt, fmtTime } from '../lib/format';
 import { round } from '../metrics/stats';
 
 /** Texto curto comparando um valor com a linha de base pessoal. */
@@ -22,6 +22,26 @@ export function vsBaseline(value: number, b: Baseline, fmt: (v: number) => strin
   const d = value - b.center;
   if (Math.abs(d) <= b.spread / 2) return 'Dentro da sua faixa habitual';
   return `${fmt(Math.abs(d))} ${d > 0 ? 'acima' : 'abaixo'} da sua linha de base`;
+}
+
+/** Até quando chegaram dados da pulseira (a última leitura sincronizada). */
+function LastReading({ a }: { a: Analysis }) {
+  const { data } = useApp();
+  const last = useMemo(() => {
+    const ds = data.dataset;
+    let max = '';
+    for (const m of ds.heartRate) if (m.source !== 'manual' && m.measuredAt > max) max = m.measuredAt;
+    for (const m of ds.oxygen) if (m.source !== 'manual' && m.measuredAt > max) max = m.measuredAt;
+    for (const s of ds.steps) if (s.source !== 'manual' && s.startAt > max) max = s.startAt;
+    return max || null;
+  }, [data.dataset]);
+  if (!last) return null;
+  const isToday = dayKey(last, a.tz) === a.today;
+  return (
+    <p className={`mt-1.5 text-center text-[12px] ${isToday ? 'text-mist-500' : 'text-amber-400'}`}>
+      {isToday ? `Dados da pulseira até hoje, ${fmtTime(last, a.tz)}` : `Sem dados de hoje · última leitura em ${fmtDateTime(last, a.tz)}. Sincronize no notebook.`}
+    </p>
+  );
 }
 
 export default function TodayScreen() {
@@ -41,6 +61,7 @@ export default function TodayScreen() {
           <>
             <div className="px-5 pb-1">
               <SyncBandButton />
+              <LastReading a={a} />
             </div>
             <SummaryRings a={a} go={go} />
             <div className="mx-auto mt-4 max-w-[36ch] px-5 text-center">
