@@ -190,7 +190,7 @@ export const SOURCE_LABEL: Record<DataSource, string> = {
   device_history: 'Histórico do dispositivo',
   device_realtime: 'Medição sob demanda',
   manual: 'Registro manual',
-  import: 'Importado',
+  import: 'App Saúde do iPhone',
   demo: 'Demonstração',
 };
 

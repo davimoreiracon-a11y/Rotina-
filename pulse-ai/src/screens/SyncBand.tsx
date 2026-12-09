@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../state/AppState';
 import { Sheet } from '../ui/primitives';
 import { connectH59, readH59History, webBluetoothAvailable, type BandTransport } from '../devices/h59/webBluetooth';
@@ -7,27 +7,68 @@ import type { IngestResult } from '../data/repository';
 type Phase = { k: 'idle' } | { k: 'running'; msg: string } | { k: 'done'; r: IngestResult; warn: string[] } | { k: 'error'; msg: string } | { k: 'howto' };
 
 const APP_URL = 'https://davimoreiracon-a11y.github.io/Rotina-/pulse/';
+const LAST_OK = 'pulse.lastBandSync';
+const LAST_TRY = 'pulse.lastBandAttempt';
+/** Dentro do app Pulse AI para iPhone (Bluetooth nativo, sem seletor do navegador). */
+export const isNativeApp = () => typeof navigator !== 'undefined' && !!(navigator as unknown as { bluetooth?: { __native?: boolean } }).bluetooth?.__native;
+const lsNum = (k: string) => {
+  try {
+    return Number(localStorage.getItem(k) || 0);
+  } catch {
+    return 0;
+  }
+};
+const lsSet = (k: string) => {
+  try {
+    localStorage.setItem(k, String(Date.now()));
+  } catch {
+    /* sem armazenamento */
+  }
+};
 
 /** Sincroniza a H59 direto deste aparelho (Web Bluetooth; no iPhone, pelo navegador Bluefy). */
 export function SyncBandButton() {
   const { repo, data, refresh } = useApp();
   const [phase, setPhase] = useState<Phase>({ k: 'idle' });
-  if (!repo || repo.kind === 'demo') return null;
   const busy = phase.k === 'running';
+  const runRef = useRef<(showAll?: boolean) => Promise<void>>();
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  const ready = !!repo && repo.kind !== 'demo' && data.status === 'ready' && !!data.profile;
+
+  // No app do iPhone: sincroniza sozinho ao abrir/voltar ao app (no máximo a cada 30 min).
+  useEffect(() => {
+    if (!ready || !isNativeApp()) return;
+    const maybe = () => {
+      if (busyRef.current || Date.now() - lsNum(LAST_TRY) < 30 * 60_000) return;
+      void runRef.current?.(false);
+    };
+    const t = setTimeout(maybe, 1200);
+    window.addEventListener('pulse-native-active', maybe);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pulse-native-active', maybe);
+    };
+  }, [ready]);
+
+  if (!repo || repo.kind === 'demo') return null;
 
   async function run(showAll = false) {
     if (!webBluetoothAvailable()) return setPhase({ k: 'howto' });
     if (!repo || !data.profile) return;
     let transport: BandTransport | null = null;
+    lsSet(LAST_TRY);
+    // Mais de 1 dia e meio sem sincronizar por aqui: lê a semana toda (o que a pulseira guarda).
+    const days = Date.now() - lsNum(LAST_OK) < 36 * 3_600_000 ? 2 : 7;
     try {
-      setPhase({ k: 'running', msg: showAll ? 'Escolha a pulseira na lista (pode aparecer com outro nome)…' : 'Escolha a pulseira H59 na lista…' });
+      setPhase({ k: 'running', msg: isNativeApp() && !showAll ? 'Procurando a pulseira…' : showAll ? 'Escolha a pulseira na lista (pode aparecer com outro nome)…' : 'Escolha a pulseira H59 na lista…' });
       // O seletor de Bluetooth precisa vir direto do toque: conectar antes de qualquer outra espera.
       transport = (await connectH59({ showAll })).transport;
       setPhase({ k: 'running', msg: 'Conectado. Lendo a pulseira…' });
       const prefs = data.profile.preferences;
       const batch = await readH59History(transport, {
         tz: data.profile.timezone,
-        days: 2,
+        days,
         bcAccount: prefs.bandAccount?.trim() || null,
         onProgress: (msg) => setPhase({ k: 'running', msg }),
       });
@@ -41,6 +82,7 @@ export function SyncBandButton() {
       const r = await repo.ingestFromApp(deviceId, batch);
       const warn = [...((batch.helper_errors as string[]) ?? [])];
       if (!prefs.bandAccount?.trim()) warn.unshift('Sono e oxigênio não foram lidos: informe o usuário do QWatch Pro no Perfil.');
+      if (r.status !== 'failed') lsSet(LAST_OK);
       setPhase({ k: 'done', r, warn });
       void refresh();
     } catch (e) {
@@ -50,6 +92,8 @@ export function SyncBandButton() {
       setPhase({ k: 'error', msg: /not found|NotFound/i.test(msg) ? 'Pulseira não encontrada. Deixe-a perto do celular e confira se o QWatch Pro e o notebook não estão conectados a ela agora.' : msg });
     }
   }
+
+  runRef.current = run;
 
   return (
     <>

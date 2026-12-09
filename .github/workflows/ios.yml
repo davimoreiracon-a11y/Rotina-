@@ -1,0 +1,48 @@
+name: App iPhone (IPA para o SideStore)
+
+on:
+  push:
+    paths:
+      - 'pulse-ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gerar o projeto Xcode
+        working-directory: pulse-ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compilar (sem assinatura; o SideStore assina com o Apple ID do usuário)
+        working-directory: pulse-ios
+        run: |
+          xcodebuild -project PulseAI.xcodeproj -scheme PulseAI -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} build
+      - name: Empacotar .ipa
+        working-directory: pulse-ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/PulseAI.app Payload/
+          zip -qry PulseAI.ipa Payload
+          ls -la PulseAI.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseAI-ipa
+          path: pulse-ios/PulseAI.ipa
+      - name: Publicar em Releases (link fixo para baixar no iPhone)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ios-latest --yes --cleanup-tag || true
+          gh release create ios-latest pulse-ios/PulseAI.ipa --target "${{ github.sha }}" \
+            --title "Pulse AI para iPhone (build ${{ github.run_number }})" \
+            --notes "Instale pelo SideStore. Build ${{ github.run_number }} de ${{ github.ref_name }}." --prerelease

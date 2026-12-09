@@ -215,6 +215,8 @@ const ctrl = (body) => fetch('http://127.0.0.1:54321/__control', { method: 'POST
         Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async (o) => { window.__btFilter = o; gatt.connected = true; return { name: 'H59_TESTE', gatt }; } } });
       });
       await p.reload();
+      // sincronizado há pouco por aqui: lê só os últimos 2 dias (sem isso, lê a semana toda)
+      await p.evaluate(() => localStorage.setItem('pulse.lastBandSync', String(Date.now())));
       await p.getByRole('button', { name: 'Sincronizar pulseira' }).click();
       await p.getByText('Sincronizado', { exact: true }).waitFor({ timeout: 30000 });
       await p.getByText(/^\d+ novo\(s\) · 0 já existia\(m\)$/).waitFor();

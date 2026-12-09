@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { publicApi } from '../lib/supabase';
 import { useApp } from '../state/AppState';
 import { EmptyState, MetricRow, Section, Sheet } from '../ui/primitives';
 import type { Device, SyncLog } from '../domain/types';
@@ -22,6 +23,7 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [logs, setLogs] = useState<SyncLog[] | null>(null);
   const [newToken, setNewToken] = useState<string | null>(null);
+  const [tokenKind, setTokenKind] = useState<'h59' | 'apple_health'>('h59');
   const [devErr, setDevErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -73,6 +75,20 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
     setDevErr(null);
     try {
       const r = await repo.registerDevice({ adapter: 'h59', displayName: 'H59 Smart Band' });
+      setTokenKind('h59');
+      setNewToken(r.token);
+      setDevices(await repo.listDevices());
+    } catch (e) {
+      setDevErr(e instanceof Error ? e.message : 'Falha ao cadastrar.');
+    }
+  }
+
+  async function addAppleHealth() {
+    if (!repo) return;
+    setDevErr(null);
+    try {
+      const r = await repo.registerDevice({ adapter: 'apple_health', displayName: 'App Saúde do iPhone' });
+      setTokenKind('apple_health');
       setNewToken(r.token);
       setDevices(await repo.listDevices());
     } catch (e) {
@@ -145,9 +161,14 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
           ))
         )}
         {mode === 'live' && (
-          <button onClick={addH59} className="btn-ghost mt-3 w-full border border-white/[0.07]">
-            Cadastrar H59
-          </button>
+          <>
+            <button onClick={addH59} className="btn-ghost mt-3 w-full border border-white/[0.07]">
+              Cadastrar H59
+            </button>
+            <button onClick={addAppleHealth} className="btn-ghost mt-2 w-full border border-white/[0.07]">
+              Conectar app Saúde do iPhone
+            </button>
+          </>
         )}
         {devErr && <p className="mt-2 text-[13px] text-rose-400">{devErr}</p>}
         <div className="mt-4 rounded-xl bg-ink-850 px-4 py-3">
@@ -164,7 +185,8 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
             <p className="mt-3 text-[11px] text-mist-600">{ADAPTERS.h59!.transport}</p>
           </Disclosure>
         </div>
-        {newToken && (
+        {newToken && tokenKind === 'apple_health' && <AppleHealthSetup token={newToken} />}
+        {newToken && tokenKind === 'h59' && (
           <div className="mt-3 rounded-xl border border-pulse-500/30 bg-pulse-900/40 p-4">
             <p className="text-[13px] font-medium text-pulse-300">Token do serviço auxiliar — copie agora</p>
             <p className="mt-1 text-[12px] text-mist-400">Ele não será exibido novamente. Guarde-o apenas no computador que fará a ponte Bluetooth (arquivo .env do serviço auxiliar).</p>
@@ -205,5 +227,37 @@ export default function ProfileSheet({ open, onClose }: { open: boolean; onClose
         <p className="pt-2 text-center text-[11px] text-mist-600">Ao sair, os dados guardados para uso offline são apagados deste aparelho.</p>
       </div>
     </Sheet>
+  );
+}
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <div className="mt-3">
+      <div className="flex items-center justify-between">
+        <span className="text-[12px] text-mist-400">{label}</span>
+        <button
+          type="button"
+          className="tap text-[12px] font-medium text-pulse-400"
+          onClick={() => void navigator.clipboard?.writeText(value).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); })}
+        >
+          {ok ? 'Copiado' : 'Copiar'}
+        </button>
+      </div>
+      <code className="mt-1 block select-all break-all rounded-lg bg-ink-950 p-2.5 font-mono text-[11px] text-mist-200">{value}</code>
+    </div>
+  );
+}
+
+/** Dados que o atalho do iPhone precisa (o token aparece uma única vez). */
+function AppleHealthSetup({ token }: { token: string }) {
+  return (
+    <div className="mt-3 rounded-xl border border-pulse-500/30 bg-pulse-900/40 p-4">
+      <p className="text-[13px] font-medium text-pulse-300">App Saúde conectado: copie estes dados para o atalho</p>
+      <p className="mt-1 text-[12px] text-mist-400">O token não será exibido novamente. Use-o só no atalho do seu iPhone.</p>
+      <CopyField label="Endereço (URL)" value={`${publicApi.url}/rest/v1/rpc/ingest_apple_health`} />
+      <CopyField label="Chave pública (cabeçalho apikey)" value={publicApi.anonKey} />
+      <CopyField label="Token (campo p_token)" value={token} />
+    </div>
   );
 }
