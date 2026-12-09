@@ -64,13 +64,21 @@ const view = (e: Event) => {
 };
 
 /** Abre o seletor do navegador (precisa de toque do usuário) e conecta à pulseira. */
-export async function connectH59(): Promise<{ transport: BandTransport; name: string }> {
+export async function connectH59(opts: { showAll?: boolean } = {}): Promise<{ transport: BandTransport; name: string }> {
   const bt = (navigator as unknown as { bluetooth?: Bluetooth }).bluetooth;
   if (!bt) throw new Error('Este navegador não tem Bluetooth para páginas web.');
   // A H59 não anuncia o serviço UART: o filtro é pelo nome (ex. "H59_8204").
-  const dev = await bt.requestDevice({ filters: [{ namePrefix: 'H59' }], optionalServices: [P.UART_SERVICE, P.BC_SERVICE, P.DIS_SERVICE] });
+  // "Mostrar todos": para quando o iPhone mostra a pulseira com outro nome (ou sem nome).
+  const services = [P.UART_SERVICE, P.BC_SERVICE, P.DIS_SERVICE];
+  const dev = await bt.requestDevice(opts.showAll ? { acceptAllDevices: true, optionalServices: services } : { filters: [{ namePrefix: 'H59' }], optionalServices: services });
   const gatt = await dev.gatt!.connect();
-  const uartSvc = await gatt.getPrimaryService(P.UART_SERVICE);
+  let uartSvc: Service;
+  try {
+    uartSvc = await gatt.getPrimaryService(P.UART_SERVICE);
+  } catch {
+    gatt.disconnect();
+    throw new Error(`"${dev.name ?? 'Aparelho sem nome'}" não é a pulseira H59 (não tem o serviço de dados dela). Tente outro da lista.`);
+  }
   const rx = await uartSvc.getCharacteristic(P.UART_RX_WRITE);
   const tx = await uartSvc.getCharacteristic(P.UART_TX_NOTIFY);
   let bcSvc: Service | null = null;
