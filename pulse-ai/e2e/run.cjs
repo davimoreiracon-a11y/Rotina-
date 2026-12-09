@@ -61,10 +61,14 @@ const ctrl = (body) => fetch('http://127.0.0.1:54321/__control', { method: 'POST
         await p.getByRole('tab', { name: t }).click();
         assert.equal(await p.getByRole('tab', { name: t }).getAttribute('aria-selected'), 'true');
         await p.getByText('SpO2 por dia (mediana).').waitFor();
+        await p.getByText('Tabela por dia').waitFor();
+        await p.getByText('Medições recentes').waitFor();
       }
       await p.getByRole('tab', { name: 'Frequência' }).click();
       await p.getByRole('tab', { name: 'Diário' }).click();
       await p.getByText(/Todas as leituras do dia/).waitFor();
+      assert.equal(await p.getByText('Tabela por dia').count(), 0, 'Diário não deve ter tabela');
+      assert.equal(await p.getByText('Medições recentes').count(), 0, 'Diário não deve ter lista de medições');
       assert.ok((await p.locator('.recharts-surface').count()) >= 1, 'gráfico ausente');
     });
     await step('Sono: estágios da noite, estudo semanal/mensal e calorias diárias', async () => {
@@ -78,7 +82,13 @@ const ctrl = (body) => fetch('http://127.0.0.1:54321/__control', { method: 'POST
       await p.getByRole('tab', { name: 'Mensal' }).click();
       await p.getByText('Estágios · mês').waitFor();
       await nav(p, 'Atividade');
+      assert.equal(await p.getByRole('tab', { name: 'Diário' }).getAttribute('aria-selected'), 'true');
+      await p.getByText('Calorias gastas').waitFor();
+      assert.equal(await p.getByText('Tabela por dia').count(), 0, 'Diário não deve ter tabela');
+      await p.getByRole('tab', { name: 'Semanal' }).click();
       await p.getByText('Calorias por dia').waitFor();
+      await p.getByText('Tabela por dia').waitFor();
+      await p.getByRole('tab', { name: 'Diário' }).click();
     });
     await step('Atividade: filtro por tipo', async () => {
       await nav(p, 'Atividade');
@@ -233,6 +243,7 @@ const ctrl = (body) => fetch('http://127.0.0.1:54321/__control', { method: 'POST
       await sheet.getByLabel('Frequência cardíaca (bpm)').fill('62');
       await sheet.getByRole('button', { name: 'Salvar' }).click();
       await sheet.waitFor({ state: 'detached' });
+      await p.getByRole('tab', { name: 'Semanal' }).click();
       await p.getByText('Registro manual').first().waitFor();
       const posts = await (await fetch('http://127.0.0.1:54321/__posts')).json();
       const hr = posts.find((x) => x.table === 'heart_rate_measurements');

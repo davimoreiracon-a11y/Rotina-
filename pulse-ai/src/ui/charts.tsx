@@ -67,12 +67,42 @@ export const DailyBars = memo(function DailyBars({ data, unit, reference, fmt, t
   return (
     <div className="h-40 w-full">
       <ResponsiveContainer>
-        <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -18 }}>
+        <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -4 }}>
           <XAxis dataKey="day" {...axis} tickFormatter={tickFmt ?? fmtDayShort} interval="preserveStartEnd" minTickGap={8} />
           <YAxis {...axis} width={44} tickFormatter={fmt} />
           {reference !== undefined && <ReferenceLine y={reference} stroke="#e3b65f" strokeOpacity={0.5} strokeDasharray="3 4" />}
           <Tooltip content={<TooltipBox unit={unit} fmt={fmt} />} cursor={{ fill: '#ffffff', fillOpacity: 0.03 }} />
           <Bar dataKey="value" fill="#3dba78" radius={[3, 3, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+});
+
+/** Barras por hora do dia (0h–23h). Hora sem dado = sem barra. */
+export const HourlyBars = memo(function HourlyBars({ data, unit, fmt }: { data: { hour: number; value: number | null }[]; unit: string; fmt?: (v: number) => string }) {
+  return (
+    <div className="h-40 w-full">
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -4 }}>
+          <XAxis dataKey="hour" {...axis} tickFormatter={(h: number) => `${h}h`} ticks={[0, 6, 12, 18, 23]} />
+          <YAxis {...axis} width={44} tickFormatter={fmt} />
+          <Tooltip
+            cursor={{ fill: '#ffffff', fillOpacity: 0.03 }}
+            content={({ active, payload }) => {
+              const p = payload?.[0]?.payload as { hour: number; value: number | null } | undefined;
+              if (!active || !p || p.value == null) return null;
+              return (
+                <div className="rounded-lg border border-white/10 bg-ink-800 px-3 py-2 text-[12px] shadow-xl">
+                  <p className="text-mist-500">{p.hour}h–{p.hour + 1}h</p>
+                  <p className="numeral mt-0.5 text-[15px] text-mist-100">
+                    {fmt ? fmt(p.value) : p.value} <span className="text-mist-500">{unit}</span>
+                  </p>
+                </div>
+              );
+            }}
+          />
+          <Bar dataKey="value" fill="#3dba78" radius={[3, 3, 0, 0]} maxBarSize={14} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>

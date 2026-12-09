@@ -7,7 +7,7 @@ import { flagHeartRate, RESTING_METHOD_LABEL, type HrFlag } from '../metrics/hea
 import { flagOxygen } from '../metrics/oxygen';
 import { addDays, dayKey, dayRange } from '../metrics/time';
 import { HRV_METRIC_LABEL, SOURCE_LABEL } from '../domain/types';
-import { fmtDateTime, fmtDayShort } from '../lib/format';
+import { fmtDateTime, fmtDayShort, fmtWeekday } from '../lib/format';
 import { vsBaseline } from './TodayScreen';
 import type { Analysis } from '../intelligence/analyze';
 
@@ -61,10 +61,11 @@ export default function HealthScreen() {
               ]}
             />
           </div>
-          {metric === 'fc' && <HeartPanel a={a} period={period} />}
+          {metric === 'fc' && <HeartPanel a={a} period={period} onAdd={() => setAdding(true)} />}
           {metric === 'hrv' && <HrvPanel a={a} period={period} />}
           {metric === 'spo2' && <OxygenPanel a={a} period={period} />}
-          <RecentReadings a={a} metric={metric} onAdd={metric === 'fc' ? () => setAdding(true) : undefined} />
+          {period !== 'dia' && <PeriodTable a={a} metric={metric} days={PERIOD_DAYS[period]} />}
+          {period !== 'dia' && <RecentReadings a={a} metric={metric} onAdd={metric === 'fc' ? () => setAdding(true) : undefined} />}
         </>
       )}
     </ScreenFrame>
@@ -77,7 +78,7 @@ function series<T extends { day: string }>(a: Analysis, days: number, rows: T[],
   return dayRange(addDays(a.today, -(days - 1)), a.today).map((day) => ({ day, value: by.has(day) ? (pick(by.get(day)!) ?? null) : null }));
 }
 
-function HeartPanel({ a, period }: { a: Analysis; period: Period }) {
+function HeartPanel({ a, period, onAdd }: { a: Analysis; period: Period; onAdd: () => void }) {
   const { data } = useApp();
   const hrSamples = useMemo(() => {
     const bad = new Set(flagHeartRate(data.dataset.heartRate).map((f) => f.id));
@@ -120,8 +121,8 @@ function HeartPanel({ a, period }: { a: Analysis; period: Period }) {
           )}
         </div>
       </Section>
-      {today && (
-        <Section label={`Dia · ${today.day === a.today ? 'hoje' : today.day}`}>
+      {today && period === 'dia' && (
+        <Section label={`Dia · ${today.day === a.today ? 'hoje' : fmtDayShort(today.day)}`} aside={<RegisterButton onClick={onAdd} />}>
           <MetricRow label="Média" value={today.mean ?? '—'} unit="bpm" />
           <MetricRow label="Mínima / máxima" value={`${today.min ?? '—'} / ${today.max ?? '—'}`} unit="bpm" />
           <MetricRow label="Leituras válidas" value={today.n} context={`Cobertura de ${Math.round(today.coverage * 100)}% do dia${today.discarded ? ` · ${today.discarded} inconsistente(s)` : ''}`} />
@@ -219,6 +220,47 @@ function OxygenPanel({ a, period }: { a: Analysis; period: Period }) {
         </p>
       </Section>
     </>
+  );
+}
+
+/** Semanal / Mensal: uma linha por dia com dado. */
+function PeriodTable({ a, metric, days }: { a: Analysis; metric: Metric; days: number }) {
+  const from = addDays(a.today, -(days - 1));
+  const inRange = <T extends { day: string }>(rows: T[]) => rows.filter((r) => r.day >= from).reverse();
+  const rows: { day: string; main: string; extra: string }[] =
+    metric === 'fc'
+      ? inRange(a.hr).map((d) => ({ day: d.day, main: d.resting ? `${d.resting.bpm}` : '—', extra: d.mean != null ? `média ${d.mean} · ${d.min}–${d.max}` : '' }))
+      : metric === 'hrv'
+        ? inRange(a.hrv.filter((d) => d.metric === a.hrvMetric)).map((d) => ({ day: d.day, main: d.ms != null ? `${d.ms}` : '—', extra: `${d.n} leituras` }))
+        : inRange(a.oxygen).map((d) => ({ day: d.day, main: d.median != null ? `${d.median}` : '—', extra: d.min != null ? `mín. ${d.min}% · ${d.hoursWithData} h` : `${d.hoursWithData} h` }));
+  const head = metric === 'fc' ? 'Repouso (bpm)' : metric === 'hrv' ? 'HRV (ms)' : 'SpO2 mediana (%)';
+  return (
+    <Section label="Tabela por dia">
+      {rows.length === 0 ? (
+        <EmptyState title="Sem dados no período" />
+      ) : (
+        <>
+          <div className="flex justify-between pb-1 text-[11px] uppercase tracking-wide text-mist-600">
+            <span>Dia</span>
+            <span>{head}</span>
+          </div>
+          <ul>
+            {rows.map((r) => (
+              <li key={r.day} className="hairline flex items-center justify-between py-2.5 first:border-t-0">
+                <div>
+                  <p className="text-[14px] text-mist-300">
+                    {fmtWeekday(r.day)}, {fmtDayShort(r.day)}
+                    {r.day === a.today && <span className="text-mist-600"> · parcial</span>}
+                  </p>
+                  {r.extra && <p className="text-[11px] text-mist-600">{r.extra}</p>}
+                </div>
+                <span className="numeral text-[16px] text-mist-100">{r.main}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Section>
   );
 }
 
