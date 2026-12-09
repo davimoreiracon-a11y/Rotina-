@@ -8,9 +8,9 @@ where python >nul 2>nul || set PY=py
 echo ================================================== >> sincronizacao.log
 echo %date% %time% >> sincronizacao.log
 echo Sincronizando a pulseira com o Pulse AI...
-echo Lembre: Bluetooth do celular DESLIGADO.
+echo Se falhar: feche o QWatch Pro no celular (a pulseira aceita uma conexao por vez).
 echo.
-%PY% -m pulse_helper sync --days 2 > ultimo_resultado.txt 2>&1
+%PY% -m pulse_helper sync --days 7 > ultimo_resultado.txt 2>&1
 set RC=%ERRORLEVEL%
 type ultimo_resultado.txt
 type ultimo_resultado.txt >> sincronizacao.log

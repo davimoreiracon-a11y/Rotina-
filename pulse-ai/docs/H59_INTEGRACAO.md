@@ -127,3 +127,5 @@ Pré-requisitos: pulseira carregada, no pulso, **Bluetooth do celular desligado*
 
 Registre os resultados (modelo, firmware, data, aprovado/reprovado) antes de mudar o status
 das capacidades em `src/devices/integration.ts`.
+
+**09/12/2026:** `Sincronizar.bat` (inclusive a sincronização automática) passou a ler `--days 7` (hoje + 7 dias anteriores), para o notebook poder ficar desligado por dias. **Pendente:** conferir na pulseira se os dias 3 a 7 vêm com dados corretos (comparar um desses dias com o QWatch Pro).
